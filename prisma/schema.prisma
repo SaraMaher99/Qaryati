@@ -1,0 +1,280 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  EDITOR
+  VERIFIER
+  VIEWER
+}
+
+enum VillageStatus {
+  DRAFT
+  PUBLISHED
+  VERIFIED
+  ARCHIVED
+}
+
+enum NameType {
+  ALTERNATIVE
+  TRANSLITERATION
+  FORMER
+  HISTORICAL
+}
+
+enum Governorate {
+  JENIN
+  TUBAS
+  TULKARM
+  NABLUS
+  QALQILYA
+  SALFIT
+  RAMALLAH
+  JERICHO
+  JERUSALEM
+  BETHLEHEM
+  HEBRON
+  GAZA_NORTH
+  GAZA
+  DEIR_AL_BALAH
+  KHAN_YOUNIS
+  RAFAH
+}
+
+enum LandmarkType {
+  ARCHAEOLOGICAL
+  SPRING
+  RELIGIOUS_MOSQUE
+  RELIGIOUS_CHURCH
+  VIEWPOINT
+  TRADITIONAL_BUILDING
+  NATURAL
+  SHRINE
+  OTHER
+}
+
+enum FacilityType {
+  SCHOOL
+  CLINIC
+  HOSPITAL
+  LIBRARY
+  COMMUNITY_CENTER
+  PARK
+  SPORTS
+  MOSQUE
+  CHURCH
+  MUNICIPALITY
+  OTHER
+}
+
+// المستخدمين - للـ Auth
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         UserRole @default(VIEWER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  villagesCreated Village[]           @relation("CreatedBy")
+  villagesVerified Village[]          @relation("VerifiedBy")
+  populationRecords PopulationRecord[]
+  auditLogs      AuditLog[]
+}
+
+// القرية - الـ Entity الاساسية
+model Village {
+  id                 String         @id @default(cuid())
+  slug               String         @unique // للـ URL مثل nablus-as-asker
+  currentNameAr      String
+  currentNameEn      String?
+  meaningOrigin      String?        @db.Text // اصل التسمية
+  governorate        Governorate
+  municipalRelation  String?        // علاقتها بالبلدية
+  locationDescription String?       @db.Text
+  latitude           Float?
+  longitude          Float?
+  elevation          Int?           // متر
+  landArea           Float?         // دونم
+  status             VillageStatus  @default(DRAFT)
+
+  createdById  String?
+  createdBy    User?   @relation("CreatedBy", fields: [createdById], references: [id])
+  verifiedById String?
+  verifiedBy   User?   @relation("VerifiedBy", fields: [verifiedById], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  alternativeNames VillageName[]
+  populationHistory PopulationRecord[]
+    geography        VillageGeography?
+  historicalEvents HistoricalEvent[]
+  landmarks        Landmark[]
+  cultural         CulturalCharacteristic[]
+  agriculture      AgriculturalProduct[]
+  facilities       PublicFacility[]
+
+  @@index([governorate])
+  @@index([status])
+  @@index([currentNameAr])
+  @@index([currentNameEn])
+  @@index([slug])
+}
+
+model VillageName {
+  id        String   @id @default(cuid())
+  villageId String
+  village   Village  @relation(fields: [villageId], references: [id], onDelete: Cascade)
+  nameAr    String
+  nameEn    String?
+  type      NameType
+  createdAt DateTime @default(now())
+
+  @@index([villageId])
+  @@index([type])
+}
+
+model PopulationRecord {
+  id        String   @id @default(cuid())
+  villageId String
+  village   Village  @relation(fields: [villageId], references: [id], onDelete: Cascade)
+  population Int
+  year       Int
+  referenceDate DateTime? @db.Date
+  source     String   @db.Text // مصدر المعلومة - mandatory حسب الدكتور
+  notes      String?  @db.Text
+
+  createdById String?
+  createdBy   User?   @relation(fields: [createdById], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([villageId, year, source]) // منع التكرار
+  @@index([villageId])
+  @@index([year])
+}
+
+model HistoricalEvent {
+  id          String    @id @default(cuid())
+  villageId   String
+  village     Village   @relation(fields: [villageId], references: [id], onDelete: Cascade)
+  titleAr     String
+  titleEn     String?
+  description String    @db.Text
+  eventDate   DateTime? // ممكن يكون سنة فقط
+  eventYear   Int?      // اذا التاريخ مش دقيق
+  source      String?   @db.Text
+  createdAt   DateTime  @default(now())
+
+  @@index([villageId])
+  @@index([eventYear])
+}
+
+model Landmark {
+  id          String       @id @default(cuid())
+  villageId   String
+  village     Village      @relation(fields: [villageId], references: [id], onDelete: Cascade)
+  nameAr      String
+  nameEn      String?
+  type        LandmarkType
+  description String?      @db.Text
+  latitude    Float?
+  longitude   Float?
+  source      String?      @db.Text
+  createdAt   DateTime     @default(now())
+
+  @@index([villageId])
+  @@index([type])
+}
+
+model CulturalCharacteristic {
+  id          String   @id @default(cuid())
+  villageId   String
+  village     Village  @relation(fields: [villageId], references: [id], onDelete: Cascade)
+  category    String   // CRAFT, FOOD, AGRICULTURAL_PRACTICE
+  nameAr      String
+  nameEn      String?
+  description String?  @db.Text
+  createdAt   DateTime @default(now())
+
+  @@index([villageId])
+  @@index([category])
+}
+
+model AgriculturalProduct {
+  id          String   @id @default(cuid())
+  villageId   String
+  village     Village  @relation(fields: [villageId], references: [id], onDelete: Cascade)
+  nameAr      String
+  nameEn      String?
+  category    String   // CROPS, OLIVES, LIVESTOCK...
+  isMajor     Boolean  @default(false)
+  season      String?
+  description String?  @db.Text
+  createdAt   DateTime @default(now())
+
+  @@index([villageId])
+  @@index([isMajor])
+}
+
+model PublicFacility {
+  id          String       @id @default(cuid())
+  villageId   String
+  village     Village      @relation(fields: [villageId], references: [id], onDelete: Cascade)
+  nameAr      String
+  nameEn      String?
+  type        FacilityType
+  description String?      @db.Text
+  createdAt   DateTime     @default(now())
+
+  @@index([villageId])
+  @@index([type])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  entityType String   // Village, PopulationRecord...
+  entityId   String
+  action     String   // CREATE, UPDATE, DELETE, VERIFY
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id])
+  oldData    Json?
+  newData    Json?
+  timestamp  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([userId])
+  @@index([timestamp])
+}
+model VillageGeography {
+  id                    String   @id @default(cuid())
+  villageId             String   @unique
+  village               Village  @relation(fields: [villageId], references: [id], onDelete: Cascade)
+  
+  latitude              Float?   // احداثيات
+  longitude             Float?
+  
+  locationDescriptionAr String?  @db.Text
+  locationDescriptionEn String?  @db.Text
+  
+  elevation             Int?     // ارتفاع عن سطح البحر بالمتر
+  landArea              Float?   // المساحة بالدونم
+
+  nearbyVillages        String[] // ["بلاطة", "روجيب"] 
+  nearbyCities          String[] // ["نابلس"]
+
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([latitude, longitude])
+  @@index([villageId])
+}
+
