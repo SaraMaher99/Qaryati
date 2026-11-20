@@ -1,27 +1,58 @@
+
 const express = require('express');
 const router = express.Router();
 
 const controller = require('./village.controller');
 const validate = require('../../middlewares/validate');
 
-const { createVillageSchema, queryVillageSchema } = require('./village.validation');
+const {
+  createVillageSchema,
+  queryVillageSchema,
+  updateVillageSchema
+} = require('./village.validation');
 
-// Authentication & Authorization
-const { authenticate, authorize } = require('../../middlewares/auth.middleware');
+const {
+  authenticate,
+  authorize
+} = require('../../middlewares/auth.middleware');
 
 // GET - List all villages
-router.get('/', validate(queryVillageSchema), controller.listVillages);
+router.get(
+  '/',
+  validate(queryVillageSchema),
+  controller.listVillages
+);
 
-// GET - Get village by ID
-router.get('/:id', controller.getVillage);
+// GET - Get village by ID or slug
+router.get(
+  '/:id',
+  controller.getVillage
+);
 
-// POST - Create village (ADMIN or EDITOR only)
+// POST - Create village
 router.post(
   '/',
   authenticate,
   authorize('ADMIN', 'EDITOR'),
   validate(createVillageSchema),
   controller.createVillage
+);
+
+// PATCH - Archive village
+router.patch(
+  '/:id/archive',
+  authenticate,
+  authorize('ADMIN', 'EDITOR'),
+  controller.archiveVillage
+);
+
+// PATCH - Update village
+router.patch(
+  '/:id',
+  authenticate,
+  authorize('ADMIN', 'EDITOR'),
+  validate(updateVillageSchema),
+  controller.updateVillage
 );
 
 module.exports = router;
