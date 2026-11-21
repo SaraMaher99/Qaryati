@@ -1,5 +1,6 @@
 
 const express = require('express');
+const cultureRoutes = require('../culture/culture.routes');
 const router = express.Router();
 const landmarkRoutes = require('../landmarks/landmark.routes');
 const populationRoutes = require('../population/population.routes');
@@ -68,4 +69,5 @@ router.use('/:villageId/population', populationRoutes);
 router.use('/:villageId/geography', geographyRoutes);
 router.use('/:villageId/history', historyRoutes);
 router.use('/:villageId/landmarks', landmarkRoutes);
+router.use('/:villageId/culture', cultureRoutes);
 module.exports = router;
