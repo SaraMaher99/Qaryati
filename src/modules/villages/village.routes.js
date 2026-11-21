@@ -1,5 +1,6 @@
 const agricultureRoutes = require('../agriculture/agriculture.routes');
 const express = require('express');
+const facilitiesRoutes = require('../facilities/facilities.routes');
 const cultureRoutes = require('../culture/culture.routes');
 const router = express.Router();
 const landmarkRoutes = require('../landmarks/landmark.routes');
@@ -71,4 +72,5 @@ router.use('/:villageId/history', historyRoutes);
 router.use('/:villageId/landmarks', landmarkRoutes);
 router.use('/:villageId/culture', cultureRoutes);
 router.use('/:villageId/agriculture', agricultureRoutes);
+router.use('/:villageId/facilities', facilitiesRoutes);
 module.exports = router;
