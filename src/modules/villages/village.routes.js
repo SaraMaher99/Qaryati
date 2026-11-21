@@ -1,7 +1,7 @@
 
 const express = require('express');
 const router = express.Router();
-
+const populationRoutes = require('../population/population.routes');
 const controller = require('./village.controller');
 const validate = require('../../middlewares/validate');
 
@@ -61,4 +61,6 @@ router.patch(
   authorize('ADMIN', 'VERIFIER'),
   controller.verifyVillage
 );
+// Population Records
+router.use('/:villageId/population', populationRoutes);
 module.exports = router;
