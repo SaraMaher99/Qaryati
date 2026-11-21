@@ -5,6 +5,7 @@ const populationRoutes = require('../population/population.routes');
 const controller = require('./village.controller');
 const validate = require('../../middlewares/validate');
 const geographyRoutes = require('../geography/geography.routes');
+const historyRoutes = require('../history/history.routes');
 const {
   createVillageSchema,
   queryVillageSchema,
@@ -64,4 +65,5 @@ router.patch(
 // Population Records
 router.use('/:villageId/population', populationRoutes);
 router.use('/:villageId/geography', geographyRoutes);
+router.use('/:villageId/history', historyRoutes);
 module.exports = router;
