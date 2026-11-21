@@ -1,6 +1,7 @@
 
 const express = require('express');
 const router = express.Router();
+const landmarkRoutes = require('../landmarks/landmark.routes');
 const populationRoutes = require('../population/population.routes');
 const controller = require('./village.controller');
 const validate = require('../../middlewares/validate');
@@ -66,4 +67,5 @@ router.patch(
 router.use('/:villageId/population', populationRoutes);
 router.use('/:villageId/geography', geographyRoutes);
 router.use('/:villageId/history', historyRoutes);
+router.use('/:villageId/landmarks', landmarkRoutes);
 module.exports = router;
