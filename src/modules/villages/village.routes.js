@@ -54,5 +54,11 @@ router.patch(
   validate(updateVillageSchema),
   controller.updateVillage
 );
-
+// PATCH - Verify village (ADMIN or VERIFIER only)
+router.patch(
+  '/:id/verify',
+  authenticate,
+  authorize('ADMIN', 'VERIFIER'),
+  controller.verifyVillage
+);
 module.exports = router;

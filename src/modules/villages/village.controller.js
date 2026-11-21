@@ -116,11 +116,37 @@ async function archiveVillage(req, res, next) {
     next(e);
   }
 }
+// PATCH - Verify village
+async function verifyVillage(req, res, next) {
+  try {
+    const village = await service.verifyVillage(
+      req.params.id,
+      req.user.id
+    );
+
+    if (!village) {
+      return res.status(404).json({
+        success: false,
+        message: "Village not found"
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Village verified successfully",
+      data: village
+    });
+
+  } catch (e) {
+    next(e);
+  }
+}
 
 module.exports = {
   listVillages,
   getVillage,
   createVillage,
   updateVillage,
-  archiveVillage
+  archiveVillage,
+  verifyVillage
 };

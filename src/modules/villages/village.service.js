@@ -254,10 +254,63 @@ async function archiveVillage(id, userId) {
   });
 }
 
+async function verifyVillage(id, userId) {
+  return prisma.$transaction(async (tx) => {
+    const oldVillage = await tx.village.findFirst({
+      where: {
+        OR: [{ id }, { slug: id }]
+      },
+      include: {
+        alternativeNames: true
+      }
+    });
+
+    if (!oldVillage) {
+      return null;
+    }
+
+    if (oldVillage.status === 'ARCHIVED') {
+      const error = new Error('Archived village cannot be verified');
+      error.statusCode = 409;
+      throw error;
+    }
+
+    if (oldVillage.status === 'VERIFIED') {
+      return oldVillage;
+    }
+
+    const village = await tx.village.update({
+      where: { id: oldVillage.id },
+      data: {
+        status: 'VERIFIED',
+        verifiedById: userId
+      },
+      include: {
+        alternativeNames: true
+      }
+    });
+
+    await tx.auditLog.create({
+      data: {
+        entityType: 'Village',
+        entityId: village.id,
+        action: 'VERIFY',
+        userId,
+        oldData: auditSnapshot(oldVillage),
+        newData: auditSnapshot(village)
+      }
+    });
+
+    return village;
+  });
+}
+
+
 module.exports = {
   getAllVillages,
   getVillageById,
   createVillage,
   updateVillage,
-  archiveVillage
+  archiveVillage,
+  verifyVillage
 };
