@@ -39,4 +39,9 @@ router.patch(
   controller.updatePopulation
 );
 
+// GET - Population statistics using Raw SQL
+router.get(
+  '/statistics',
+  controller.getPopulationStatistics
+);
 module.exports = router;

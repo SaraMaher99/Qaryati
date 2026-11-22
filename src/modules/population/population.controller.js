@@ -84,8 +84,32 @@ async function updatePopulation(req, res, next) {
   }
 }
 
+async function getPopulationStatistics(req, res, next) {
+  try {
+    const statistics = await service.getPopulationStatistics(
+      req.params.villageId
+    );
+
+    if (statistics === null) {
+      return res.status(404).json({
+        success: false,
+        message: 'Village not found'
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: statistics
+    });
+
+  } catch (error) {
+    next(error);
+  }
+}
+
 module.exports = {
   getPopulationHistory,
   createPopulation,
-  updatePopulation
+  updatePopulation,
+  getPopulationStatistics
 };

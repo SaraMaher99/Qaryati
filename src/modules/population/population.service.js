@@ -150,8 +150,38 @@ async function updatePopulation(
   }
 }
 
+
+async function getPopulationStatistics(villageId) {
+  const village = await prisma.village.findFirst({
+    where: {
+      OR: [
+        { id: villageId },
+        { slug: villageId }
+      ]
+    },
+    select: { id: true }
+  });
+
+  if (!village) return null;
+
+  const statistics = await prisma.$queryRaw`
+    SELECT
+      "year",
+      COUNT(*)::int AS "sourceCount",
+      MIN("population") AS "minPopulation",
+      MAX("population") AS "maxPopulation"
+    FROM "PopulationRecord"
+    WHERE "villageId" = ${village.id}
+    GROUP BY "year"
+    ORDER BY "year" DESC
+  `;
+
+  return statistics;
+}
+
 module.exports = {
   getPopulationHistory,
   createPopulation,
-  updatePopulation
+  updatePopulation,
+  getPopulationStatistics
 };
