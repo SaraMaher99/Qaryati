@@ -6,6 +6,8 @@ const createVillageSchema = z.object({
     currentNameAr: z.string().min(2),
     currentNameEn: z.string().optional(),
     meaningOrigin: z.string().optional(),
+    historicalOverview: z.string().trim().min(1).optional(),
+historicalOverviewSource: z.string().trim().min(1).optional(),
     governorate: z.enum(governorates),
     municipalRelation: z.string().optional(),
     locationDescription: z.string().optional(),
