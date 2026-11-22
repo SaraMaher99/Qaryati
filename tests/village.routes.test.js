@@ -277,3 +277,74 @@ test('ADMIN can archive village', async () => {
 
   assert.equal(response.status, 200);
 });
+
+test('POST rejects missing Arabic name', async () => {
+  const response = await sendRequest(
+    'POST',
+    villagePath,
+    'editor-1',
+    { governorate: 'NABLUS' }
+  );
+
+  assert.equal(response.status, 400);
+});
+
+test('POST rejects invalid governorate', async () => {
+  const response = await sendRequest(
+    'POST',
+    villagePath,
+    'editor-1',
+    {
+      currentNameAr: 'عسكر',
+      governorate: 'INVALID'
+    }
+  );
+
+  assert.equal(response.status, 400);
+});
+
+test('POST rejects invalid latitude type', async () => {
+  const response = await sendRequest(
+    'POST',
+    villagePath,
+    'editor-1',
+    {
+      currentNameAr: 'عسكر',
+      governorate: 'NABLUS',
+      latitude: '32.2'
+    }
+  );
+
+  assert.equal(response.status, 400);
+});
+
+test('PATCH rejects empty update', async () => {
+  const response = await sendRequest(
+    'PATCH',
+    villagePath + '/village-1',
+    'editor-1',
+    {}
+  );
+
+  assert.equal(response.status, 400);
+});
+
+test('PATCH rejects protected status field', async () => {
+  const response = await sendRequest(
+    'PATCH',
+    villagePath + '/village-1',
+    'editor-1',
+    { status: 'VERIFIED' }
+  );
+
+  assert.equal(response.status, 400);
+});
+
+test('GET rejects invalid sort order', async () => {
+  const response = await sendRequest(
+    'GET',
+    villagePath + '?sortOrder=invalid'
+  );
+
+  assert.equal(response.status, 400);
+});
