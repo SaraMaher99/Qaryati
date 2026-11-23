@@ -1,0 +1,32 @@
+
+name: qaryati-prodlike
+
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: qaryati
+      POSTGRES_USER: qaryati
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata_prod:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qaryati -d qaryati"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+    ports:
+      - "8001:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata_prod:
