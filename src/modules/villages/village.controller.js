@@ -1,3 +1,4 @@
+
 const service = require('./village.service');
 const { paginatedResponse } = require('../../utils/pagination');
 
@@ -21,7 +22,9 @@ async function listVillages(req, res, next) {
 // GET - Get village by ID or slug
 async function getVillage(req, res, next) {
   try {
-    const village = await service.getVillageById(req.params.id);
+    const village = await service.getVillageById(
+      req.params.id
+    );
 
     if (!village) {
       return res.status(404).json({
@@ -60,8 +63,90 @@ async function createVillage(req, res, next) {
   }
 }
 
+// PATCH - Update village
+async function updateVillage(req, res, next) {
+  try {
+    const data = res.locals.validated.body;
+
+    const village = await service.updateVillage(
+      req.params.id,
+      data,
+      req.user.id
+    );
+
+    if (!village) {
+      return res.status(404).json({
+        success: false,
+        message: "Village not found"
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: village
+    });
+
+  } catch (e) {
+    next(e);
+  }
+}
+
+// PATCH - Archive village
+async function archiveVillage(req, res, next) {
+  try {
+    const village = await service.archiveVillage(
+      req.params.id,
+      req.user.id
+    );
+
+    if (!village) {
+      return res.status(404).json({
+        success: false,
+        message: "Village not found"
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Village archived successfully",
+      data: village
+    });
+
+  } catch (e) {
+    next(e);
+  }
+}
+// PATCH - Verify village
+async function verifyVillage(req, res, next) {
+  try {
+    const village = await service.verifyVillage(
+      req.params.id,
+      req.user.id
+    );
+
+    if (!village) {
+      return res.status(404).json({
+        success: false,
+        message: "Village not found"
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Village verified successfully",
+      data: village
+    });
+
+  } catch (e) {
+    next(e);
+  }
+}
+
 module.exports = {
   listVillages,
   getVillage,
-  createVillage
+  createVillage,
+  updateVillage,
+  archiveVillage,
+  verifyVillage
 };

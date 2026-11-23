@@ -96,6 +96,8 @@ model Village {
   currentNameAr      String
   currentNameEn      String?
   meaningOrigin      String?        @db.Text // اصل التسمية
+  historicalOverview       String? @db.Text
+  historicalOverviewSource String? @db.Text
   governorate        Governorate
   municipalRelation  String?        // علاقتها بالبلدية
   locationDescription String?       @db.Text
