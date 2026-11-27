@@ -1,19 +1,47 @@
-
 const prisma = require('../../config/prisma');
 const { getPagination } = require('../../utils/pagination');
 const { randomUUID } = require('crypto');
+const cache = require('../../utils/cache');
+
+let cacheVersion = 0;
+
+// Invalidate cached village lists after successful writes
+function invalidateVillageCache() {
+  cacheVersion++;
+  cache.clear();
+}
 
 // Convert village data to a JSON-safe audit snapshot
 function auditSnapshot(village) {
   return JSON.parse(JSON.stringify(village));
 }
 
-// GET - List all villages
+// GET - List all villages with caching
 async function getAllVillages(query, canSeePrivate = false) {
   const { page, limit, skip, sortBy, sortOrder } =
     getPagination(query);
 
   const { governorate, status, search } = query;
+
+const cacheKey = JSON.stringify({
+  page,
+  limit,
+  sortBy,
+  sortOrder,
+  governorate,
+  status,
+  search,
+  canSeePrivate
+});
+
+  // Return cached results when available
+  const cachedResult = cache.get(cacheKey);
+
+  if (cachedResult !== null) {
+    return cachedResult;
+  }
+
+  const currentVersion = cacheVersion;
 
   const where = {};
 
@@ -87,12 +115,19 @@ async function getAllVillages(query, canSeePrivate = false) {
     })
   ]);
 
-  return {
+  const result = {
     data,
     total,
     page,
     limit
   };
+
+  // Avoid caching outdated results after concurrent writes
+  if (currentVersion === cacheVersion) {
+    cache.set(cacheKey, result);
+  }
+
+  return result;
 }
 
 // GET - Get village by ID or slug
@@ -129,7 +164,7 @@ async function createVillage(data, createdById) {
 
   const { alternativeNames, ...villageData } = data;
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const village = await tx.village.create({
       data: {
         ...villageData,
@@ -165,11 +200,16 @@ async function createVillage(data, createdById) {
 
     return village;
   });
+
+  // Clear cache after the transaction succeeds
+  invalidateVillageCache();
+
+  return result;
 }
 
 // PATCH - Update village with audit log
 async function updateVillage(id, data, userId) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const oldVillage = await tx.village.findFirst({
       where: {
         OR: [
@@ -213,11 +253,17 @@ if (oldVillage.status === 'ARCHIVED') {
 
     return village;
   });
+
+  if (result) {
+    invalidateVillageCache();
+  }
+
+  return result;
 }
 
 // PATCH - Archive village with audit log
 async function archiveVillage(id, userId) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const oldVillage = await tx.village.findFirst({
       where: {
         OR: [
@@ -264,13 +310,23 @@ async function archiveVillage(id, userId) {
 
     return village;
   });
+
+  if (result) {
+    invalidateVillageCache();
+  }
+
+  return result;
 }
 
+// PATCH - Verify village with audit log
 async function verifyVillage(id, userId) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const oldVillage = await tx.village.findFirst({
       where: {
-        OR: [{ id }, { slug: id }]
+        OR: [
+          { id },
+          { slug: id }
+        ]
       },
       include: {
         alternativeNames: true
@@ -282,7 +338,10 @@ async function verifyVillage(id, userId) {
     }
 
     if (oldVillage.status === 'ARCHIVED') {
-      const error = new Error('Archived village cannot be verified');
+      const error = new Error(
+        'Archived village cannot be verified'
+      );
+
       error.statusCode = 409;
       throw error;
     }
@@ -292,7 +351,9 @@ async function verifyVillage(id, userId) {
     }
 
     const village = await tx.village.update({
-      where: { id: oldVillage.id },
+      where: {
+        id: oldVillage.id
+      },
       data: {
         status: 'VERIFIED',
         verifiedById: userId
@@ -315,8 +376,13 @@ async function verifyVillage(id, userId) {
 
     return village;
   });
-}
 
+  if (result) {
+    invalidateVillageCache();
+  }
+
+  return result;
+}
 
 module.exports = {
   getAllVillages,
