@@ -9,7 +9,7 @@ function auditSnapshot(village) {
 }
 
 // GET - List all villages
-async function getAllVillages(query) {
+async function getAllVillages(query, canSeePrivate = false) {
   const { page, limit, skip, sortBy, sortOrder } =
     getPagination(query);
 
@@ -24,6 +24,11 @@ async function getAllVillages(query) {
   if (status) {
     where.status = status;
   }
+  if (!canSeePrivate) {
+  where.AND = [
+    { status: { in: ['PUBLISHED', 'VERIFIED'] } }
+  ];
+}
 
   if (search) {
     where.OR = [
@@ -91,14 +96,17 @@ async function getAllVillages(query) {
 }
 
 // GET - Get village by ID or slug
-async function getVillageById(id) {
+async function getVillageById(id, canSeePrivate = false) {
   return prisma.village.findFirst({
-    where: {
-      OR: [
-        { id },
-        { slug: id }
-      ]
-    },
+   where: {
+  OR: [
+    { id },
+    { slug: id }
+  ],
+  ...(!canSeePrivate && {
+    status: { in: ['PUBLISHED', 'VERIFIED'] }
+  })
+},
     include: {
       alternativeNames: true,
       _count: {
@@ -177,7 +185,11 @@ async function updateVillage(id, data, userId) {
     if (!oldVillage) {
       return null;
     }
-
+if (oldVillage.status === 'ARCHIVED') {
+  const error = new Error('Cannot modify an archived village');
+  error.statusCode = 409;
+  throw error;
+}
     const village = await tx.village.update({
       where: {
         id: oldVillage.id

@@ -8,8 +8,10 @@ async function listVillages(req, res, next) {
     const query = res.locals.validated.query;
 
     const { data, total, page, limit } =
-      await service.getAllVillages(query);
-
+await service.getAllVillages(
+  query,
+  ['ADMIN', 'EDITOR', 'VERIFIER'].includes(req.user?.role)
+);
     return res.json(
       paginatedResponse(data, total, page, limit)
     );
@@ -22,9 +24,10 @@ async function listVillages(req, res, next) {
 // GET - Get village by ID or slug
 async function getVillage(req, res, next) {
   try {
-    const village = await service.getVillageById(
-      req.params.id
-    );
+   const village = await service.getVillageById(
+  req.params.id,
+  ['ADMIN', 'EDITOR', 'VERIFIER'].includes(req.user?.role)
+);
 
     if (!village) {
       return res.status(404).json({
