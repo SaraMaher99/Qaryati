@@ -16,16 +16,25 @@ const fakeVillage = {
   },
 
   findFirst: async ({ where }) => {
-    if (!savedVillage) return null;
+  if (!savedVillage) return null;
 
-    const found = where.OR.some(
-      (item) =>
-        item.id === savedVillage.id ||
-        item.slug === savedVillage.slug
-    );
+  const found = where.OR.some(
+    (item) =>
+      item.id === savedVillage.id ||
+      item.slug === savedVillage.slug
+  );
 
-    return found ? { ...savedVillage } : null;
-  },
+  if (!found) return null;
+
+  if (
+    where.status?.in &&
+    !where.status.in.includes(savedVillage.status)
+  ) {
+    return null;
+  }
+
+  return { ...savedVillage };
+},
 
   create: async ({ data }) => {
     createArgs = data;
@@ -108,8 +117,8 @@ test('Lists villages with filters and search', async () => {
     limit: '5',
     governorate: 'NABLUS',
     status: 'DRAFT',
-    search: 'Askar'
-  });
+   search: 'Askar'
+}, true);
 
   assert.equal(result.total, 1);
   assert.equal(result.data.length, 1);
@@ -124,8 +133,7 @@ test('Lists villages with filters and search', async () => {
 });
 
 test('Gets village by slug', async () => {
-  const result = await service.getVillageById('askar');
-
+const result = await service.getVillageById('askar', true);
   assert.equal(result.id, 'village-1');
   assert.equal(result.currentNameAr, 'عسكر');
 });
@@ -249,5 +257,44 @@ test('Returns null when archiving unknown village', async () => {
   );
 
   assert.equal(result, null);
+  assert.equal(auditLogs.length, 0);
+});
+test('Public list only allows published and verified villages', async () => {
+  await service.getAllVillages({ page: '1', limit: '5' });
+
+  assert.deepEqual(listArgs.where.AND, [
+    { status: { in: ['PUBLISHED', 'VERIFIED'] } }
+  ]);
+});
+
+test('Public cannot get a draft village', async () => {
+  const result = await service.getVillageById('askar');
+
+  assert.equal(result, null);
+});
+
+test('Authorized user can get a draft village', async () => {
+  const result = await service.getVillageById('askar', true);
+
+  assert.equal(result.id, 'village-1');
+  assert.equal(result.status, 'DRAFT');
+});
+
+test('Cannot update an archived village', async () => {
+  savedVillage.status = 'ARCHIVED';
+
+  await assert.rejects(
+    service.updateVillage(
+      'askar',
+      { currentNameEn: 'Updated' },
+      'editor-1'
+    ),
+    (error) => {
+      assert.equal(error.statusCode, 409);
+      return true;
+    }
+  );
+
+  assert.equal(savedVillage.currentNameEn, undefined);
   assert.equal(auditLogs.length, 0);
 });

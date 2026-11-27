@@ -86,8 +86,16 @@ function authorize(...allowedRoles) {
     next();
   };
 }
+// Optional Authentication for public routes
+function optionalAuthenticate(req, res, next) {
+  if (!req.headers.authorization) {
+    return next();
+  }
 
+  return authenticate(req, res, next);
+}
 module.exports = {
   authenticate,
+  optionalAuthenticate,
   authorize
 };
