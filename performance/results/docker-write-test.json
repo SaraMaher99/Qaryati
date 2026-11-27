@@ -1,0 +1,160 @@
+{
+    "metrics": {
+        "http_req_blocked": {
+            "max": 10.9948,
+            "p(95)": 0,
+            "avg": 0.015071384329513788,
+            "min": 0,
+            "med": 0
+        },
+        "data_received": {
+            "count": 5364997,
+            "rate": 29519.973083271823
+        },
+        "http_req_connecting": {
+            "med": 0,
+            "max": 1.6381,
+            "p(95)": 0,
+            "avg": 0.004452771755961598,
+            "min": 0
+        },
+        "http_req_sending": {
+            "min": 0,
+            "med": 0,
+            "max": 4.6299,
+            "p(95)": 0.10015999999999972,
+            "avg": 0.02493273459275318
+        },
+        "http_req_receiving": {
+            "p(95)": 6.525739999999999,
+            "avg": 1.1177341282130673,
+            "min": 0,
+            "med": 0.2654,
+            "max": 21.7538
+        },
+        "http_req_duration": {
+            "avg": 23.263460235367017,
+            "min": 1.0279,
+            "med": 17.8887,
+            "max": 865.6795,
+            "p(95)": 50.19905999999999,
+            "thresholds": {
+                "p(95)<500": false
+            }
+        },
+        "http_req_duration{expected_response:true}": {
+            "p(95)": 50.19905999999999,
+            "avg": 23.263460235367017,
+            "min": 1.0279,
+            "med": 17.8887,
+            "max": 865.6795
+        },
+        "checks": {
+            "passes": 4843,
+            "fails": 0,
+            "thresholds": {
+                "rate>0.99": false
+            },
+            "value": 1
+        },
+        "data_sent": {
+            "count": 1559488,
+            "rate": 8580.814450350188
+        },
+        "http_reqs": {
+            "count": 3229,
+            "rate": 17.767017033911614
+        },
+        "http_req_tls_handshaking": {
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(95)": 0,
+            "avg": 0
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 3229,
+            "thresholds": {
+                "rate<0.01": false
+            },
+            "value": 0
+        },
+        "iteration_duration": {
+            "p(95)": 1097.36492,
+            "avg": 1047.313823667907,
+            "min": 1017.0749,
+            "med": 1038.47875,
+            "max": 1890.0476
+        },
+        "vus_max": {
+            "value": 20,
+            "min": 20,
+            "max": 20
+        },
+        "http_req_waiting": {
+            "med": 17.0898,
+            "max": 863.1873,
+            "p(95)": 48.905919999999966,
+            "avg": 22.120793372561135,
+            "min": 0.462
+        },
+        "vus": {
+            "value": 1,
+            "min": 1,
+            "max": 20
+        },
+        "iterations": {
+            "count": 1614,
+            "rate": 8.8807573529679
+        }
+    },
+    "setup_data": {
+        "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiJjbXd6ZWUzbTMwMDAwOG02MXIxb2xrNmRnIiwicm9sZSI6IkVESVRPUiIsImlhdCI6MTc5NTgwOTQxNiwiZXhwIjoxNzk1ODEzMDE2fQ.Hb-u4irAH_vszr4NVG683FMc82mnIo58JSpd7HA1Pi4"
+    },
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {
+            "setup": {
+                "path": "::setup",
+                "id": "5c0f8025f7e0b6654089e5b00e950f1a",
+                "groups": {},
+                "checks": {
+                    "Login successful": {
+                        "id": "3c928af8a142fdc868982d26e531eff6",
+                        "passes": 1,
+                        "fails": 0,
+                        "name": "Login successful",
+                        "path": "::setup::Login successful"
+                    }
+                },
+                "name": "setup"
+            }
+        },
+        "checks": {
+            "Village created": {
+                "fails": 0,
+                "name": "Village created",
+                "path": "::Village created",
+                "id": "68bce361e52df3fcf9e567adccb7f929",
+                "passes": 1614
+            },
+            "Village ID returned": {
+                "passes": 1614,
+                "fails": 0,
+                "name": "Village ID returned",
+                "path": "::Village ID returned",
+                "id": "30bb8d5a73e357c60b91c5dc03a3736d"
+            },
+            "Village updated": {
+                "fails": 0,
+                "name": "Village updated",
+                "path": "::Village updated",
+                "id": "1e0924f128b90376e9a185b8bf21268c",
+                "passes": 1614
+            }
+        }
+    }
+}
