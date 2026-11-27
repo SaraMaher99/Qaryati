@@ -275,3 +275,99 @@ Results:
 - Skipped: 0
 
 All existing tests passed after the performance optimization.
+## 15. Docker-Based Performance Testing
+
+### 15.1 Testing Environment
+
+- Docker Desktop
+- Docker Compose
+- WSL 2
+- Node.js 20
+- PostgreSQL 15 Alpine
+- Prisma ORM
+- k6 Load Testing
+- Dataset: 10,000 synthetic villages
+- Cache TTL: 30 seconds
+- Maximum cache entries: 200
+
+The backend and database were successfully deployed
+inside Docker containers.
+
+PostgreSQL Alpine was used locally after encountering
+an execution error in the original PostgreSQL image.
+
+### 15.2 Read-Heavy Load Testing
+
+Both tests used the same dataset, workload,
+container configuration, and load profile.
+
+- Maximum virtual users: 50
+- Test duration: 3 minutes
+- Caching was temporarily disabled for the baseline.
+- The original cache implementation was restored
+  after testing.
+
+| Metric | Without Cache | With Cache |
+|---|---:|---:|
+| Average Response Time | 45.36 ms | 17.39 ms |
+| p95 Response Time | 145.45 ms | 30.02 ms |
+| Throughput | 45.46 req/s | 47.87 req/s |
+| Total Requests | 8204 | 8648 |
+| Error Rate | 0% | 0% |
+| Successful Checks | 100% | 100% |
+
+### 15.3 Performance Improvements
+
+- Average response time reduced by approximately 61.66%.
+- p95 response time reduced by approximately 79.36%.
+- Throughput increased by approximately 5.31%.
+- Both tests maintained a 0% HTTP error rate.
+
+This comparison isolates the impact of caching
+within the Docker-based testing environment.
+
+### 15.4 Authenticated Write Load Testing
+
+The write workload tested village creation and update
+operations using JWT authentication and an EDITOR
+test account.
+
+- Maximum virtual users: 20
+- Test duration: 3 minutes
+- Caching enabled
+
+| Metric | Result |
+|---|---:|
+| Average Response Time | 23.26 ms |
+| p95 Response Time | 50.20 ms |
+| Throughput | 17.77 req/s |
+| Total Requests | 3229 |
+| Error Rate | 0% |
+| Successful Checks | 100% |
+| Completed Iterations | 1614 |
+| Interrupted Iterations | 0 |
+
+### 15.5 Benchmark Artifacts
+
+- performance/results/docker-read-before.json
+- performance/results/docker-read-after.json
+- performance/results/docker-write-test.json
+
+### 15.6 Docker Testing Conclusion
+
+All three Docker-based load tests completed
+successfully with a 0% HTTP error rate and
+100% successful checks.
+
+Caching significantly reduced read latency
+under the tested workload.
+
+Authenticated write operations also maintained
+low response times.
+
+The original local benchmark results were retained
+for documentation and comparison.
+
+These findings apply to the tested development
+environment and workload and do not represent
+production capacity guarantees.
