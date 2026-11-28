@@ -18,19 +18,20 @@ const {
 
 const {
   authenticate,
+  optionalAuthenticate,
   authorize
 } = require('../../middlewares/auth.middleware');
-
 // GET - List all villages
 router.get(
   '/',
+  optionalAuthenticate,
   validate(queryVillageSchema),
   controller.listVillages
 );
-
 // GET - Get village by ID or slug
 router.get(
   '/:id',
+  optionalAuthenticate,
   controller.getVillage
 );
 

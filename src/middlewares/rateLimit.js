@@ -4,7 +4,9 @@ const { rateLimit } = require('express-rate-limit');
 // General API rate limiter
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 100,
+  limit: process.env.NODE_ENV === 'production'
+  ? 100
+  : Number(process.env.API_RATE_LIMIT || 100),
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: {
