@@ -1,0 +1,2061 @@
+openapi: 3.0.3
+info:
+  title: Qaryati API
+  version: 1.0.0
+  description: |
+    REST API of the Qaryati Palestinian Villages Knowledge Platform.
+
+    Paths, methods, path parameters and required roles come from the route files. Request bodies for villages, population records, landmarks, history, geography, facilities, culture and agriculture follow the Zod schemas in the matching `*.validation.js` files. Auth bodies follow `auth.validation.js`: the client cannot send a role.
+
+    Successful responses contain `success: true` and the data in `data`, and some also contain a `message`. Errors use `{ "success": false, "message": "..." }`, plus `errors` on validation failures. All `/api/v1` routes are rate limited (100 requests per IP per 15 minutes, login 5 per 15 minutes). Every response carries an `X-Request-ID` header.
+servers:
+- url: http://localhost:8000
+  description: Development (docker-compose.yml)
+- url: http://localhost:8001
+  description: Production-like (docker-compose.prod.yml)
+tags:
+- name: System
+- name: Auth
+- name: Villages
+- name: Population
+- name: Geography
+- name: History
+- name: Landmarks
+- name: Culture
+- name: Agriculture
+- name: Facilities
+- name: Geocoding
+paths:
+  /:
+    get:
+      tags:
+      - System
+      operationId: getRoot
+      summary: Greeting message
+      responses:
+        '200':
+          description: Greeting
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+  /health:
+    get:
+      tags:
+      - System
+      operationId: getHealth
+      summary: Health check
+      responses:
+        '200':
+          description: Service is up
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  version:
+                    type: string
+                    example: v1
+  /api/v1/auth/register:
+    post:
+      tags:
+      - Auth
+      operationId: register
+      summary: Create an account
+      description: Public endpoint. The new account must not be able to choose its own role (default is VIEWER).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/Created'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/auth/login:
+    post:
+      tags:
+      - Auth
+      operationId: login
+      summary: Exchange credentials for a JWT
+      description: Limited to 5 requests per IP per 15 minutes. The token expires after one hour. The response contains the token and the permitted user fields.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/villages:
+    get:
+      tags:
+      - Villages
+      operationId: listVillages
+      summary: List villages
+      description: Paginated list. Anonymous and VIEWER callers see only PUBLISHED and VERIFIED villages. ADMIN, EDITOR and VERIFIER see every status. A token is optional, but a token that is sent must be valid, otherwise the answer is 401. Responses are cached for 30 seconds.
+      parameters:
+      - name: page
+        in: query
+        required: false
+        description: Page number. A non-numeric value falls back to 1.
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: limit
+        in: query
+        required: false
+        description: Page size, at most 100. A non-numeric value falls back to 10.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 10
+      - name: sortBy
+        in: query
+        required: false
+        schema:
+          type: string
+          default: createdAt
+          enum:
+          - currentNameAr
+          - currentNameEn
+          - governorate
+          - createdAt
+          - elevation
+      - name: sortOrder
+        in: query
+        required: false
+        schema:
+          type: string
+          default: desc
+          enum:
+          - asc
+          - desc
+      - name: governorate
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Governorate'
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - DRAFT
+          - PUBLISHED
+          - VERIFIED
+      - name: search
+        in: query
+        required: false
+        description: Case-insensitive substring match on the Arabic name, English name, meaning of the name, slug and the Arabic alternative names.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Page of villages with their alternative names.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Village'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+      security:
+      - {}
+      - bearerAuth: []
+    post:
+      tags:
+      - Villages
+      operationId: createVillage
+      summary: Create a village
+      description: Requires ADMIN or EDITOR. The slug is generated by the server and the status starts as DRAFT.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VillageCreate'
+      responses:
+        '201':
+          description: The created village.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/Village'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/villages/{id}:
+    parameters:
+    - $ref: '#/components/parameters/VillageIdOrSlug'
+    get:
+      tags:
+      - Villages
+      operationId: getVillage
+      summary: Get a village by id or slug
+      responses:
+        '200':
+          description: The village with its alternative names and population record count.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/VillageDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+      description: A village that the caller may not see (DRAFT or ARCHIVED for anonymous and VIEWER callers) returns 404. A token is optional, but a token that is sent must be valid.
+      security:
+      - {}
+      - bearerAuth: []
+    patch:
+      tags:
+      - Villages
+      operationId: updateVillage
+      summary: Update a village
+      description: Requires ADMIN or EDITOR. Archived villages cannot be modified.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VillageFields'
+      responses:
+        '200':
+          description: The updated village.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/Village'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/villages/{id}/archive:
+    patch:
+      tags:
+      - Villages
+      operationId: archiveVillage
+      summary: Archive a village
+      description: Requires ADMIN or EDITOR. Villages are archived instead of deleted. Archiving an already archived village returns it unchanged without a second audit entry.
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/VillageIdOrSlug'
+      responses:
+        '200':
+          description: The archived village.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Village'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/villages/{id}/verify:
+    patch:
+      tags:
+      - Villages
+      operationId: verifyVillage
+      summary: Verify a village
+      description: Requires ADMIN or VERIFIER. Sets the status VERIFIED and records the verifier. An already verified village is returned unchanged. An archived village returns 409.
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/VillageIdOrSlug'
+      responses:
+        '200':
+          description: The verified village.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Village'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/villages/{villageId}/population:
+    parameters:
+    - $ref: '#/components/parameters/VillageId'
+    get:
+      tags:
+      - Population
+      operationId: getPopulationHistory
+      summary: Population history of a village
+      responses:
+        '200':
+          description: Population records, newest year first.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PopulationRecord'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    post:
+      tags:
+      - Population
+      operationId: createPopulation
+      summary: Add a population record
+      description: Requires ADMIN or EDITOR. The source is mandatory. A second record with the same village, year and source returns 409. Different sources for the same year are allowed. Rejected for archived villages.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PopulationCreate'
+      responses:
+        '201':
+          description: The created record.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/PopulationRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/villages/{villageId}/population/statistics:
+    get:
+      tags:
+      - Population
+      operationId: getPopulationStatistics
+      summary: Population statistics per year
+      description: Computed with a parameterized raw SQL aggregation. For each year it returns the number of sources, the minimum and the maximum population.
+      parameters:
+      - $ref: '#/components/parameters/VillageId'
+      responses:
+        '200':
+          description: One entry per year, newest year first.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PopulationStatistic'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/villages/{villageId}/population/{recordId}:
+    patch:
+      tags:
+      - Population
+      operationId: updatePopulation
+      summary: Update a population record
+      description: Requires ADMIN or EDITOR. Rejected for archived villages.
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/VillageId'
+      - $ref: '#/components/parameters/RecordId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PopulationFields'
+      responses:
+        '200':
+          description: The updated record.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/PopulationRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/villages/{villageId}/geography:
+    parameters:
+    - $ref: '#/components/parameters/VillageId'
+    get:
+      tags:
+      - Geography
+      operationId: getGeography
+      summary: Geography of a village
+      responses:
+        '200':
+          description: Geography of the village, or null when none has been recorded.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    allOf:
+                    - $ref: '#/components/schemas/VillageGeography'
+                    nullable: true
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      description: Returns data null when the village exists but has no geography record yet.
+    post:
+      tags:
+      - Geography
+      operationId: createGeography
+      summary: Create the geography record of a village
+      description: Requires ADMIN or EDITOR. There is one geography record per village. Returns 409 if the record already exists or the village is archived.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GeographyFields'
+      responses:
+        '201':
+          description: The created record.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/VillageGeography'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    patch:
+      tags:
+      - Geography
+      operationId: updateGeography
+      summary: Update the geography record of a village
+      description: Requires ADMIN or EDITOR. No record id is needed because there is one per village.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GeographyFields'
+      responses:
+        '200':
+          description: The updated record.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/VillageGeography'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/villages/{villageId}/history:
+    parameters:
+    - $ref: '#/components/parameters/VillageId'
+    get:
+      tags:
+      - History
+      operationId: getHistory
+      summary: Historical events of a village
+      responses:
+        '200':
+          description: Events, newest year first.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/HistoricalEvent'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    post:
+      tags:
+      - History
+      operationId: createHistory
+      summary: Add a historical event
+      description: Requires ADMIN or EDITOR.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HistoryCreate'
+      responses:
+        '201':
+          description: The created event.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/HistoricalEvent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/villages/{villageId}/history/{eventId}:
+    patch:
+      tags:
+      - History
+      operationId: updateHistory
+      summary: Update a historical event
+      description: Requires ADMIN or EDITOR.
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/VillageId'
+      - $ref: '#/components/parameters/EventId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HistoryFields'
+      responses:
+        '200':
+          description: The updated event.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/HistoricalEvent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/villages/{villageId}/landmarks:
+    parameters:
+    - $ref: '#/components/parameters/VillageId'
+    get:
+      tags:
+      - Landmarks
+      operationId: getLandmarks
+      summary: Landmarks of a village
+      responses:
+        '200':
+          description: Landmarks of the village, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Landmark'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    post:
+      tags:
+      - Landmarks
+      operationId: createLandmark
+      summary: Add a landmark
+      description: Requires ADMIN or EDITOR.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LandmarkCreate'
+      responses:
+        '201':
+          description: The created landmark.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Landmark'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/villages/{villageId}/landmarks/{landmarkId}:
+    patch:
+      tags:
+      - Landmarks
+      operationId: updateLandmark
+      summary: Update a landmark
+      description: Requires ADMIN or EDITOR.
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/VillageId'
+      - $ref: '#/components/parameters/LandmarkId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LandmarkFields'
+      responses:
+        '200':
+          description: The updated landmark.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Landmark'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/villages/{villageId}/culture:
+    parameters:
+    - $ref: '#/components/parameters/VillageId'
+    get:
+      tags:
+      - Culture
+      operationId: getCulture
+      summary: Cultural characteristics of a village
+      responses:
+        '200':
+          description: Cultural characteristics of the village, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CulturalCharacteristic'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    post:
+      tags:
+      - Culture
+      operationId: createCulture
+      summary: Add a cultural characteristic
+      description: Requires ADMIN or EDITOR.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CultureCreate'
+      responses:
+        '201':
+          description: The created record.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/CulturalCharacteristic'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/villages/{villageId}/culture/{cultureId}:
+    patch:
+      tags:
+      - Culture
+      operationId: updateCulture
+      summary: Update a cultural characteristic
+      description: Requires ADMIN or EDITOR.
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/VillageId'
+      - $ref: '#/components/parameters/CultureId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CultureFields'
+      responses:
+        '200':
+          description: The updated record.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/CulturalCharacteristic'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/villages/{villageId}/agriculture:
+    parameters:
+    - $ref: '#/components/parameters/VillageId'
+    get:
+      tags:
+      - Agriculture
+      operationId: getAgriculture
+      summary: Agricultural products of a village
+      responses:
+        '200':
+          description: Agricultural products, major products first.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AgriculturalProduct'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    post:
+      tags:
+      - Agriculture
+      operationId: createAgriculture
+      summary: Add an agricultural product
+      description: Requires ADMIN or EDITOR.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgricultureCreate'
+      responses:
+        '201':
+          description: The created record.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/AgriculturalProduct'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/villages/{villageId}/agriculture/{productId}:
+    patch:
+      tags:
+      - Agriculture
+      operationId: updateAgriculture
+      summary: Update an agricultural product
+      description: Requires ADMIN or EDITOR.
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/VillageId'
+      - $ref: '#/components/parameters/ProductId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgricultureFields'
+      responses:
+        '200':
+          description: The updated record.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/AgriculturalProduct'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/villages/{villageId}/facilities:
+    parameters:
+    - $ref: '#/components/parameters/VillageId'
+    get:
+      tags:
+      - Facilities
+      operationId: getFacilities
+      summary: Public facilities of a village
+      responses:
+        '200':
+          description: Facilities of the village, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PublicFacility'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    post:
+      tags:
+      - Facilities
+      operationId: createFacility
+      summary: Add a public facility
+      description: Requires ADMIN or EDITOR.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FacilityCreate'
+      responses:
+        '201':
+          description: The created facility.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/PublicFacility'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/villages/{villageId}/facilities/{facilityId}:
+    patch:
+      tags:
+      - Facilities
+      operationId: updateFacility
+      summary: Update a public facility
+      description: Requires ADMIN or EDITOR.
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/VillageId'
+      - $ref: '#/components/parameters/FacilityId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FacilityFields'
+      responses:
+        '200':
+          description: The updated facility.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/PublicFacility'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/villages/{villageId}/geocoding:
+    get:
+      tags:
+      - Geocoding
+      operationId: getVillageLocationSuggestion
+      summary: Suggested coordinates for a village
+      description: |
+        Requires ADMIN or EDITOR. Looks the village up by id or slug and asks Nominatim
+        (OpenStreetMap) for a matching settlement. The result is a suggestion that a person
+        must verify. See `GeocodingSuggestion` for the suggestion object. Provider failures
+        map to 429 (local rate limit), 502 (invalid provider response), 503 (not configured
+        or provider unavailable) and 504 (timeout).
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/VillageId'
+      responses:
+        '200':
+          description: Suggestion retrieved. `data.location` is null when no matching settlement was found.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Geocoding suggestion retrieved successfully
+                  data:
+                    $ref: '#/components/schemas/GeocodingSuggestion'
+        '400':
+          description: The village name is shorter than 2 or longer than 150 characters (message Invalid village name).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT from POST /api/v1/auth/login, valid for one hour.
+  parameters:
+    VillageIdOrSlug:
+      name: id
+      in: path
+      required: true
+      description: Village id or slug.
+      schema:
+        type: string
+    VillageId:
+      name: villageId
+      in: path
+      required: true
+      description: Village id.
+      schema:
+        type: string
+    RecordId:
+      name: recordId
+      in: path
+      required: true
+      schema:
+        type: string
+    EventId:
+      name: eventId
+      in: path
+      required: true
+      schema:
+        type: string
+    LandmarkId:
+      name: landmarkId
+      in: path
+      required: true
+      schema:
+        type: string
+    CultureId:
+      name: cultureId
+      in: path
+      required: true
+      schema:
+        type: string
+    ProductId:
+      name: productId
+      in: path
+      required: true
+      schema:
+        type: string
+    FacilityId:
+      name: facilityId
+      in: path
+      required: true
+      schema:
+        type: string
+  responses:
+    Ok:
+      description: Success. The body contains `success true` and the requested data.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Success'
+    Created:
+      description: Created. The body contains `success true` and the created data.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Success'
+    BadRequest:
+      description: Invalid input, rejected by Zod validation with field-level messages.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Authentication required, invalid or expired token, or wrong credentials.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: The authenticated role is not allowed to perform this action.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resource not found.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Conflict, for example a duplicate record.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    TooManyRequests:
+      description: Rate limit exceeded.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    BadGateway:
+      description: Invalid response from the geocoding provider.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ServiceUnavailable:
+      description: Geocoding is not configured or the provider is unavailable.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    GatewayTimeout:
+      description: The geocoding provider did not answer within 4 seconds.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Success:
+      type: object
+      description: Contains `success true` and the requested data. Key names are defined by the controllers.
+      properties:
+        success:
+          type: boolean
+          example: true
+      additionalProperties: true
+    Error:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        message:
+          type: string
+          description: Generic text such as Internal Server Error for status 500 and above.
+        errors:
+          type: array
+          description: Field-level validation details, present on HTTP 400 responses from the Zod validation middleware. `field` starts with body, query or params.
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+                example: body.email
+              message:
+                type: string
+      required:
+      - success
+      - message
+    Governorate:
+      type: string
+      enum:
+      - JENIN
+      - TUBAS
+      - TULKARM
+      - NABLUS
+      - QALQILYA
+      - SALFIT
+      - RAMALLAH
+      - JERICHO
+      - JERUSALEM
+      - BETHLEHEM
+      - HEBRON
+      - GAZA_NORTH
+      - GAZA
+      - DEIR_AL_BALAH
+      - KHAN_YOUNIS
+      - RAFAH
+    LandmarkType:
+      type: string
+      enum:
+      - ARCHAEOLOGICAL
+      - SPRING
+      - RELIGIOUS_MOSQUE
+      - RELIGIOUS_CHURCH
+      - VIEWPOINT
+      - TRADITIONAL_BUILDING
+      - NATURAL
+      - SHRINE
+      - OTHER
+    FacilityType:
+      type: string
+      enum:
+      - SCHOOL
+      - CLINIC
+      - HOSPITAL
+      - LIBRARY
+      - COMMUNITY_CENTER
+      - PARK
+      - SPORTS
+      - MOSQUE
+      - CHURCH
+      - MUNICIPALITY
+      - OTHER
+    RegisterRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+        name:
+          type: string
+      required:
+      - email
+      - password
+      - name
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+      required:
+      - email
+      - password
+    VillageFields:
+      type: object
+      properties:
+        currentNameAr:
+          type: string
+          minLength: 2
+        currentNameEn:
+          type: string
+        meaningOrigin:
+          type: string
+        historicalOverview:
+          type: string
+        historicalOverviewSource:
+          type: string
+        governorate:
+          $ref: '#/components/schemas/Governorate'
+        municipalRelation:
+          type: string
+        locationDescription:
+          type: string
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+        elevation:
+          type: integer
+          description: Metres above sea level.
+        landArea:
+          type: number
+          description: Area in dunams.
+      description: Fields accepted when creating or updating a village. The slug and the status are generated by the server and cannot be sent. An update rejects unknown fields and needs at least one field.
+    VillageCreate:
+      description: Create body. Unknown fields are ignored. Alternative names can only be supplied here.
+      allOf:
+      - $ref: '#/components/schemas/VillageFields'
+      - type: object
+        required:
+        - currentNameAr
+        - governorate
+        properties:
+          alternativeNames:
+            type: array
+            items:
+              type: object
+              required:
+              - nameAr
+              - type
+              properties:
+                nameAr:
+                  type: string
+                nameEn:
+                  type: string
+                type:
+                  $ref: '#/components/schemas/NameType'
+    PopulationFields:
+      type: object
+      properties:
+        population:
+          type: integer
+          minimum: 0
+        year:
+          type: integer
+          minimum: 1
+        referenceDate:
+          type: string
+          format: date
+        source:
+          type: string
+          description: Where the figure comes from. Mandatory on creation.
+          minLength: 1
+        notes:
+          type: string
+      description: Unknown fields are rejected with 400. The year cannot be later than the current year.
+    PopulationCreate:
+      allOf:
+      - $ref: '#/components/schemas/PopulationFields'
+      - type: object
+        required:
+        - population
+        - year
+        - source
+    GeographyFields:
+      type: object
+      properties:
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+        locationDescriptionAr:
+          type: string
+          minLength: 10
+        locationDescriptionEn:
+          type: string
+          minLength: 10
+        elevation:
+          type: integer
+          minimum: -400
+          maximum: 3000
+        landArea:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+        nearbyVillages:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        nearbyCities:
+          type: array
+          items:
+            type: string
+            minLength: 1
+      description: Create and update both need at least one field. Unknown fields are rejected with 400.
+    HistoryFields:
+      type: object
+      properties:
+        titleAr:
+          type: string
+        titleEn:
+          type: string
+        description:
+          type: string
+        eventDate:
+          type: string
+          format: date
+          description: Calendar date, YYYY-MM-DD.
+        eventYear:
+          type: integer
+          description: Not later than the current year. Not derived from eventDate.
+          minimum: 1
+        source:
+          type: string
+      description: Unknown fields are rejected with 400. Dates are sent as YYYY-MM-DD.
+    HistoryCreate:
+      allOf:
+      - $ref: '#/components/schemas/HistoryFields'
+      - type: object
+        required:
+        - titleAr
+        - description
+    LandmarkFields:
+      type: object
+      properties:
+        nameAr:
+          type: string
+        nameEn:
+          type: string
+        type:
+          $ref: '#/components/schemas/LandmarkType'
+        description:
+          type: string
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+        source:
+          type: string
+      description: Unknown fields are rejected with 400.
+    LandmarkCreate:
+      allOf:
+      - $ref: '#/components/schemas/LandmarkFields'
+      - type: object
+        required:
+        - nameAr
+        - type
+    CultureFields:
+      type: object
+      properties:
+        category:
+          type: string
+          description: 'Free text (not an enum). Examples: CRAFT, FOOD.'
+        nameAr:
+          type: string
+        nameEn:
+          type: string
+        description:
+          type: string
+      description: Unknown fields are rejected with 400. Strings are trimmed and must not be empty. On update at least one field is required.
+    CultureCreate:
+      allOf:
+      - $ref: '#/components/schemas/CultureFields'
+      - type: object
+        required:
+        - category
+        - nameAr
+    AgricultureFields:
+      type: object
+      properties:
+        nameAr:
+          type: string
+        nameEn:
+          type: string
+        category:
+          type: string
+          description: 'Free text (not an enum). Examples: CROPS, OLIVES, LIVESTOCK.'
+        isMajor:
+          type: boolean
+        season:
+          type: string
+        description:
+          type: string
+      description: Unknown fields are rejected with 400. Strings are trimmed and must not be empty. On update at least one field is required.
+    AgricultureCreate:
+      allOf:
+      - $ref: '#/components/schemas/AgricultureFields'
+      - type: object
+        required:
+        - nameAr
+        - category
+    FacilityFields:
+      type: object
+      properties:
+        nameAr:
+          type: string
+        nameEn:
+          type: string
+        type:
+          $ref: '#/components/schemas/FacilityType'
+        description:
+          type: string
+      description: Unknown fields are rejected with 400.
+    FacilityCreate:
+      allOf:
+      - $ref: '#/components/schemas/FacilityFields'
+      - type: object
+        required:
+        - nameAr
+        - type
+    GeocodingSuggestion:
+      type: object
+      description: Suggestion object produced by the geocoding service.
+      properties:
+        villageId:
+          type: string
+        villageName:
+          type: string
+          description: Current Arabic name.
+        governorate:
+          $ref: '#/components/schemas/Governorate'
+        location:
+          type: object
+          nullable: true
+          description: Null when no matching settlement was found.
+          properties:
+            latitude:
+              type: number
+              format: double
+            longitude:
+              type: number
+              format: double
+            displayName:
+              type: string
+            provider:
+              type: string
+              example: Nominatim
+            attribution:
+              type: string
+              example: © OpenStreetMap contributors
+    VillageStatus:
+      type: string
+      enum:
+      - DRAFT
+      - PUBLISHED
+      - VERIFIED
+      - ARCHIVED
+    NameType:
+      type: string
+      enum:
+      - ALTERNATIVE
+      - TRANSLITERATION
+      - FORMER
+      - HISTORICAL
+    VillageName:
+      type: object
+      properties:
+        id:
+          type: string
+        villageId:
+          type: string
+        nameAr:
+          type: string
+        nameEn:
+          type: string
+          nullable: true
+        type:
+          $ref: '#/components/schemas/NameType'
+        createdAt:
+          type: string
+          format: date-time
+    Village:
+      type: object
+      properties:
+        id:
+          type: string
+        slug:
+          type: string
+          description: Generated by the server from the Arabic name plus a random suffix.
+        currentNameAr:
+          type: string
+        currentNameEn:
+          type: string
+          nullable: true
+        meaningOrigin:
+          type: string
+          nullable: true
+        historicalOverview:
+          type: string
+          nullable: true
+        historicalOverviewSource:
+          type: string
+          nullable: true
+        governorate:
+          $ref: '#/components/schemas/Governorate'
+        municipalRelation:
+          type: string
+          nullable: true
+        locationDescription:
+          type: string
+          nullable: true
+        latitude:
+          type: number
+          format: double
+          nullable: true
+        longitude:
+          type: number
+          format: double
+          nullable: true
+        elevation:
+          type: integer
+          nullable: true
+        landArea:
+          type: number
+          nullable: true
+        status:
+          $ref: '#/components/schemas/VillageStatus'
+        createdById:
+          type: string
+          nullable: true
+        verifiedById:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        alternativeNames:
+          type: array
+          items:
+            $ref: '#/components/schemas/VillageName'
+    VillageDetail:
+      allOf:
+      - $ref: '#/components/schemas/Village'
+      - type: object
+        properties:
+          _count:
+            type: object
+            properties:
+              populationHistory:
+                type: integer
+                description: Number of population records.
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        totalPages:
+          type: integer
+    PopulationRecord:
+      type: object
+      properties:
+        id:
+          type: string
+        villageId:
+          type: string
+        population:
+          type: integer
+        year:
+          type: integer
+        referenceDate:
+          type: string
+          format: date
+          nullable: true
+        source:
+          type: string
+        notes:
+          type: string
+          nullable: true
+        createdById:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    PopulationStatistic:
+      type: object
+      properties:
+        year:
+          type: integer
+        sourceCount:
+          type: integer
+          description: Number of records (sources) for that year.
+        minPopulation:
+          type: integer
+        maxPopulation:
+          type: integer
+    Landmark:
+      type: object
+      properties:
+        id:
+          type: string
+        villageId:
+          type: string
+        nameAr:
+          type: string
+        nameEn:
+          type: string
+          nullable: true
+        type:
+          $ref: '#/components/schemas/LandmarkType'
+        description:
+          type: string
+          nullable: true
+        latitude:
+          type: number
+          format: double
+          nullable: true
+        longitude:
+          type: number
+          format: double
+          nullable: true
+        source:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    HistoricalEvent:
+      type: object
+      properties:
+        id:
+          type: string
+        villageId:
+          type: string
+        titleAr:
+          type: string
+        titleEn:
+          type: string
+          nullable: true
+        description:
+          type: string
+        eventDate:
+          type: string
+          format: date-time
+          nullable: true
+        eventYear:
+          type: integer
+          nullable: true
+        source:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    VillageGeography:
+      type: object
+      properties:
+        id:
+          type: string
+        villageId:
+          type: string
+        latitude:
+          type: number
+          format: double
+          nullable: true
+        longitude:
+          type: number
+          format: double
+          nullable: true
+        locationDescriptionAr:
+          type: string
+          nullable: true
+        locationDescriptionEn:
+          type: string
+          nullable: true
+        elevation:
+          type: integer
+          nullable: true
+        landArea:
+          type: number
+          nullable: true
+        nearbyVillages:
+          type: array
+          items:
+            type: string
+        nearbyCities:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    PublicFacility:
+      type: object
+      properties:
+        id:
+          type: string
+        villageId:
+          type: string
+        nameAr:
+          type: string
+        nameEn:
+          type: string
+          nullable: true
+        type:
+          $ref: '#/components/schemas/FacilityType'
+        description:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    CulturalCharacteristic:
+      type: object
+      properties:
+        id:
+          type: string
+        villageId:
+          type: string
+        category:
+          type: string
+        nameAr:
+          type: string
+        nameEn:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    AgriculturalProduct:
+      type: object
+      properties:
+        id:
+          type: string
+        villageId:
+          type: string
+        nameAr:
+          type: string
+        nameEn:
+          type: string
+          nullable: true
+        category:
+          type: string
+        isMajor:
+          type: boolean
+        season:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
