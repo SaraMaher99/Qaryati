@@ -25,4 +25,3 @@ An ADR records one significant architectural decision: the context that forced i
 ## Related
 ```
 
-<!-- Note for the team: decisions and trade-offs come from docs/technology-stack.md and the code. Alternatives that were not recorded explicitly were reconstructed from the project constraints. Confirm them with the team before final submission, then delete this comment. -->

@@ -81,7 +81,7 @@ Errors at any step reach the global error handler, which returns `{ "success": f
 | Authentication | JWT (HS256, 1 hour), user reloaded from DB per request | `middlewares/auth.middleware.js` |
 | Authorization | Role-based: ADMIN, EDITOR, VERIFIER, VIEWER | `authorize(...roles)` |
 | Validation | Zod schemas per module, run before controllers | `middlewares/validate.js`, `*.validation.js` |
-| Rate limiting | 100 requests / 15 min / IP, login 5 / 15 min / IP | `middlewares/rateLimit.js` |
+| Rate limiting | 100 requests / 15 min / IP, login 5 failed / 15 min / IP | `middlewares/rateLimit.js` |
 | Logging | Morgan with level, request ID, method, path, status, duration | `src/index.js` |
 | Request tracing | `crypto.randomUUID()` in `req.requestId`, returned as `X-Request-ID` | `src/index.js` |
 | Errors | Central handler, status clamped to 400 to 599, generic 500 message | `src/index.js` |

@@ -46,6 +46,8 @@ curl http://localhost:8000/health
 Run the tests:
 
 ```bash
+npm test
+# or, inside Docker:
 docker compose exec api sh -c "node --test tests/*.test.js"
 ```
 
@@ -69,7 +71,7 @@ Production-like environment (port 8001) and troubleshooting: [deployment guide](
 - Authentication: `Authorization: Bearer <token>` (token from `POST /api/v1/auth/login`)
 - Health check: `GET /health`
 - Errors: `{ "success": false, "message": "..." }`
-- Rate limits: 100 requests per 15 minutes per IP, 5 login attempts per 15 minutes per IP
+- Rate limits: 100 requests per 15 minutes per IP, 5 failed login attempts per 15 minutes per IP
 
 Conventions, status codes and the endpoint catalog: [External API design](docs/architecture/external-api.md). Machine-readable spec: [openapi.yaml](docs/architecture/openapi.yaml).
 

@@ -8,6 +8,7 @@ Decision record: [ADR-0003](../adr/0003-jwt-authentication-and-rbac.md). This do
 - Tokens expire after one hour.
 - The token must carry a string `userId`. The middleware then loads the user (`id`, `name`, `email`, `role`) from PostgreSQL, so deleted users and role changes apply immediately.
 - Missing, malformed or invalid tokens return HTTP 401.
+- `optionalAuthenticate` (in `auth.middleware.js`) is used by every GET route under `/villages`: the village list and detail, and the reads of population (with statistics), landmarks, history, geography, facilities, culture and agriculture. Without an `Authorization` header the request continues as anonymous. With a header it goes through the full `authenticate` check, so an invalid or expired token returns 401 even on a public route.
 - Passwords are hashed with bcrypt (12 rounds) and compared with `bcrypt.compare`. Password hashes are never returned: queries use Prisma `select` with the permitted fields only.
 
 ## 2. Authorization
@@ -17,8 +18,9 @@ Decision record: [ADR-0003](../adr/0003-jwt-authentication-and-rbac.md). This do
 | Action | Endpoints | Allowed |
 |---|---|---|
 | Register, log in | `POST /auth/register`, `POST /auth/login` | anyone |
-| Read data | every GET (villages, population, statistics, geography, history, landmarks, culture, agriculture, facilities) | anyone, no token needed |
+| Read data | every GET (villages, population, statistics, geography, history, landmarks, culture, agriculture, facilities) | anyone, no token needed. Data of DRAFT and ARCHIVED villages (the village and all of its sub-resources) is returned only to ADMIN, EDITOR and VERIFIER. Everyone else gets 404 |
 | Create or update a village | `POST /villages`, `PATCH /villages/:id` | ADMIN, EDITOR |
+| Publish a village | `PATCH /villages/:id/publish` | ADMIN, EDITOR |
 | Archive a village | `PATCH /villages/:id/archive` | ADMIN, EDITOR |
 | Verify a village | `PATCH /villages/:id/verify` | ADMIN, VERIFIER |
 | Create or update population, geography, history, landmark, culture, agriculture and facility records | POST and PATCH under `/villages/:villageId/...` | ADMIN, EDITOR |
@@ -37,15 +39,16 @@ Paths are relative to `/api/v1`. VIEWER has no write permission, so a VIEWER tok
 
 | Control | Setting |
 |---|---|
-| General API limit | 100 requests per IP per 15 minutes (`/api/v1`) |
-| Login limit | 5 requests per IP per 15 minutes |
+| General API limit | 100 requests per IP per 15 minutes (`/api/v1`). With `NODE_ENV=production` the value is fixed at 100. In any other environment `API_RATE_LIMIT` can override it (used for load tests) |
+| Login limit | 5 failed attempts per IP per 15 minutes. Successful logins are not counted (`skipSuccessfulRequests`) |
 | Exceeded limit | HTTP 429 with rate-limit headers (`draft-7`) |
 | Request body | `express.json()` with Express' default size limit (100 KB) |
 | Geocoding | One outgoing provider request per 1.1 s, 4 s timeout, 24 h cache |
 
 ## 5. Input handling
 
-- Zod (`validate(schema)` middleware) runs on registration, login, the village list query and every create and update route. Invalid input returns 400. Routes without a schema (GET by id, archive, verify, sub-resource lists, statistics) pass path parameters and queries to the controller unvalidated.
+- Zod (`validate(schema)` middleware) runs on registration, login, the village list query and every create and update route. Invalid input returns 400. Routes without a schema (GET by id, publish, archive, verify, sub-resource lists, statistics) pass path parameters and queries to the controller unvalidated.
+- Validated bodies contain only the declared fields, so a client cannot set `status`, `slug`, `createdById` or `verifiedById` when creating a village. The village update body and the bodies of population, landmarks, history, geography, facilities, culture and agriculture are `.strict()` and reject unknown fields with 400. Registration and login are `.strict()` too, so a client cannot send a `role`.
 - All database access goes through Prisma. The raw SQL used for population statistics is parameterized (`$queryRaw` with bound values).
 - Error responses for status 500 and above are generic. Logs contain the request ID and error type, and never passwords, tokens, authorization headers, request bodies or query values.
 
@@ -88,6 +91,8 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 6. **No HTTPS, token refresh or revocation.**
 7. **No migration history.** Schema changes are applied with `prisma db push`.
 8. **Audit log access.** No endpoint or policy is documented for who may read it.
-9. **Public registration.** `POST /api/v1/auth/register` needs no token and is covered only by the general limiter (the 5-per-15-minutes limit applies to login only). Confirm that a client cannot choose its own role: the schema default is VIEWER, so the service must ignore any `role` sent in the request body.
-10. **Unvalidated path parameters and list queries** on the routes listed in section 5.
-11. **Public reads.** All GET endpoints need no token. Whether DRAFT or ARCHIVED villages are hidden from anonymous callers is decided in the service layer and should be documented.
+9. **Public registration.** `POST /api/v1/auth/register` needs no token and is covered only by the general limiter (the 5-per-15-minutes limit applies to login only). A client cannot choose its own role: the body schema is `.strict()` so a `role` field is rejected with 400, and the service always stores VIEWER.
+10. **Login limiter counts failures only.** Successful logins are skipped (`skipSuccessfulRequests: true`), so legitimate users behind a shared address are not locked out. Remaining weakness: the limit is per IP and in memory, and an unknown email answers faster than a wrong password (no `bcrypt.compare` runs), which lets a caller test whether an email is registered.
+11. **Unvalidated path parameters and list queries** on the routes listed in section 5.
+12. **Visibility of non-public villages (resolved).** Every GET under `/villages` hides DRAFT and ARCHIVED villages from anonymous and VIEWER callers (404). Verify that new sub-resource modules apply the same rule.
+13. **Publishing and verification are separate steps.** An editor publishes a DRAFT village, and a verifier or admin verifies it later. VERIFIED can also be set directly on a DRAFT village (see [external-api.md](external-api.md)).

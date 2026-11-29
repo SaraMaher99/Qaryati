@@ -210,3 +210,6 @@ erDiagram
 4. **Denormalised neighbours.** `nearbyVillages` and `nearbyCities` store names as text arrays, not relations.
 5. **Substring search.** B-tree indexes on name columns do not accelerate `contains` searches. Check with `EXPLAIN ANALYZE` and consider `pg_trgm` if it matters.
 6. **No migration history.** The repository has no `prisma/migrations` folder (see ADR-0002).
+7. **`AuditLog.action` values.** The code writes `CREATE`, `UPDATE`, `PUBLISH`, `ARCHIVE` and `VERIFY`. The schema comment also lists `DELETE`, which is never used. Entity types: `Village`, `PopulationRecord`, `Landmark`, `HistoricalEvent`, `VillageGeography`, `PublicFacility`, `CulturalCharacteristic`, `AgriculturalProduct`.
+8. **Status lifecycle.** Villages are created as `DRAFT`. Publish sets `PUBLISHED`, verify sets `VERIFIED` (from DRAFT or PUBLISHED) and archive sets `ARCHIVED`. A VERIFIED village cannot be published again.
+9. **No index on the sort columns.** `GET /villages` sorts by `createdAt` (the default) or `elevation`, and neither column is indexed.

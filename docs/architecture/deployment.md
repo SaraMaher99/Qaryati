@@ -64,7 +64,13 @@ curl http://localhost:8000/health
 # {"status":"ok","version":"v1"}
 ```
 
-Run the tests inside the container:
+Run the tests locally (needs `npm install` and `npx prisma generate` first), or inside the container:
+
+```bash
+npm test
+# inside Docker:
+docker compose exec api sh -c "node --test tests/*.test.js"
+```
 
 ```bash
 docker compose exec api sh -c "node --test tests/*.test.js"
@@ -123,7 +129,7 @@ To roll back, check out the previous tag or commit and run the same `up --build`
 | Tables do not exist in the production-like environment | Run the `prisma db push` step in section 4 |
 | Geocoding returns 503 "not configured" | Set `GEOCODING_USER_AGENT` and restart the API |
 | Browser requests fail with 403 | Add the frontend origin to `CORS_ORIGINS` |
-| HTTP 429 | Rate limit reached (100 requests or 5 logins per 15 minutes per IP) |
+| HTTP 429 | Rate limit reached (100 requests or 5 failed logins per 15 minutes per IP) |
 | Port already in use | Another process uses 8000, 8001 or 5432. Stop it or change the published port |
 
 ## 8. Checklist before a real production deployment

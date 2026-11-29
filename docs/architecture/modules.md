@@ -7,7 +7,7 @@ src/
 ├── index.js                 app bootstrap: middleware, routers, error handler
 ├── config/prisma.js         shared Prisma client
 ├── middlewares/             auth.middleware.js, rateLimit.js, validate.js
-├── utils/                   ApiError.js, pagination.js
+├── utils/                   ApiError.js, pagination.js, cache.js
 ├── integrations/geocoding/  controller, routes, service, nominatim.provider.js
 └── modules/
     ├── auth/  villages/  population/  history/  landmarks/
@@ -33,7 +33,7 @@ The data column follows the naming convention between modules and Prisma models 
 | Module | Primary data | Purpose |
 |---|---|---|
 | `auth` | `User` | Registration, login, token issue |
-| `villages` | `Village`, `VillageName` | Core village entity, status workflow (draft, published, verified, archived), alternative names |
+| `villages` | `Village`, `VillageName` | Core village entity. A village is created as DRAFT, set to VERIFIED by verify and to ARCHIVED by archive (PUBLISHED exists in the enum but no endpoint sets it). Alternative names are created together with the village. Paginated and cached list and search |
 | `population` | `PopulationRecord` | Population by year with mandatory source, conflict detection, per-year statistics (raw SQL) |
 | `history` | `HistoricalEvent` | Historical events with optional source |
 | `landmarks` | `Landmark` | Archaeological, religious, natural and other landmarks |
@@ -52,6 +52,7 @@ The data column follows the naming convention between modules and Prisma models 
 5. **External systems stay in `src/integrations`.** Business modules never construct provider URLs or parse provider responses.
 6. **External calls never run inside a database transaction.**
 7. **Controllers return safe fields only.** For users, Prisma `select` excludes `passwordHash`.
+8. **Sub-resource reads respect village visibility.** Read functions take `canSeePrivate` from the controller (ADMIN, EDITOR and VERIFIER only) and look the village up with a status filter when it is false.
 
 ## 5. Dependency graph
 
@@ -109,7 +110,11 @@ Development: `prisma` ^5.10.0 (CLI), `nodemon` ^3.0.2 (auto-restart). `body-pars
 
 ## 8. Open points
 
-- `geography.schema.ts` is a TypeScript file in a JavaScript project and is not loaded by the runtime. Decide whether to convert it to a Zod/JS file or remove it.
+- `geography.schema.ts` is an unused TypeScript file: the project is CommonJS with no TypeScript build, and `geography.validation.js` is the schema that runs. The two differ (the `.ts` file has no `locationDescriptionEn` and does not trim). Delete it.
+- `facilities.validation.js` reads its enum from `FacilityType` in `@prisma/client`, so the Prisma client must be generated before the validation file is loaded (tests included). The other modules write their enums by hand.
 - `Village` and `VillageGeography` both store coordinates, elevation, area and location text. See [database-erd.md](database-erd.md#design-notes-and-open-issues).
 - Boundary rules 2 and 3 are conventions. They can be enforced with ESLint import rules.
 - Routes without `validate`: GET by id, archive, verify, the sub-resource lists and statistics. Path parameters and list queries reach the controller unchecked.
+- `src/index.js` calls `app.listen` on import and does not export the app. Tests that import it would open a port. Export `app` and listen only when `require.main === module`.
+- `utils/ApiError.js` is not used by any service, which create errors with `error.statusCode`. Choose one error convention.
+- `utils/cache.js` is cleared by `village.service.js` only. Any other code that changes `Village` rows must call the same invalidation, otherwise lists stay stale for up to 30 seconds.
