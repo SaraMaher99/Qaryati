@@ -66,7 +66,11 @@ const fakeController = {
     res.status(200).json({ success: true });
   },
 
-  verifyVillage: (req, res) => {
+   verifyVillage: (req, res) => {
+    res.status(200).json({ success: true });
+  },
+
+  publishVillage: (req, res) => {
     res.status(200).json({ success: true });
   }
 };
