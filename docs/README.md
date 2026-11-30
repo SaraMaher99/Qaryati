@@ -24,6 +24,7 @@ See the [ADR index](adr/README.md).
 3. [JWT authentication and RBAC](adr/0003-jwt-authentication-and-rbac.md)
 4. [Geocoding provider abstraction](adr/0004-geocoding-provider-abstraction.md)
 5. [Provenance and audit trail](adr/0005-provenance-and-audit-trail.md)
+6. [In-memory cache for village list and search](adr/0006-village-list-cache.md)
 
 ## Engineering notes and policies
 

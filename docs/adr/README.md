@@ -9,7 +9,7 @@ An ADR records one significant architectural decision: the context that forced i
 | [0003](0003-jwt-authentication-and-rbac.md) | JWT authentication and role-based access control | Accepted |
 | [0004](0004-geocoding-provider-abstraction.md) | Geocoding behind a provider abstraction with cache, timeout and rate limit | Accepted |
 | [0005](0005-provenance-and-audit-trail.md) | Provenance-first data model with audit trail and transactions | Accepted |
-
+| [0006](0006-village-list-cache.md) | In-memory cache for village list and search | Accepted |
 ## Template
 
 ```markdown
