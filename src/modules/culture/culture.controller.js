@@ -1,11 +1,14 @@
-
 const service = require('./culture.service');
+
+const canSeePrivate = (user) =>
+  ['ADMIN', 'EDITOR', 'VERIFIER'].includes(user?.role);
 
 // GET - Get village cultural characteristics
 async function getCulture(req, res, next) {
   try {
     const cultures = await service.getCulture(
-      req.params.villageId
+      req.params.villageId,
+      canSeePrivate(req.user)
     );
 
     if (cultures === null) {

@@ -1,23 +1,19 @@
+const service = require('./agriculture.service');
 
-const prisma = require('../../config/prisma');
+const canSeePrivate = (user) =>
+  ['ADMIN', 'EDITOR', 'VERIFIER'].includes(user?.role);
 
-function auditSnapshot(data) {
-  return JSON.parse(JSON.stringify(data));
-}
-
-function makeError(message, statusCode) {
-  const error = new Error(message);
-  error.statusCode = statusCode;
-  return error;
-}
-
-async function findVillage(db, villageId) {
+// GET - List agricultural products
+async function findVillage(db, villageId, canSeePrivate = true) {
   return db.village.findFirst({
     where: {
       OR: [
         { id: villageId },
         { slug: villageId }
-      ]
+      ],
+      ...(!canSeePrivate && {
+        status: { in: ['PUBLISHED', 'VERIFIED'] }
+      })
     },
     select: {
       id: true,
@@ -27,8 +23,8 @@ async function findVillage(db, villageId) {
 }
 
 // GET - Get agricultural products for a village
-async function getAgriculture(villageId) {
-  const village = await findVillage(prisma, villageId);
+async function getAgriculture(villageId, canSeePrivate = false) {
+  const village = await findVillage(prisma, villageId, canSeePrivate);
 
   if (!village) return null;
 
@@ -42,86 +38,56 @@ async function getAgriculture(villageId) {
 }
 
 // POST - Create agricultural product
-async function createAgriculture(villageId, data, userId) {
-  return prisma.$transaction(async (tx) => {
-    const village = await findVillage(tx, villageId);
+async function createAgriculture(req, res, next) {
+  try {
+    const product = await service.createAgriculture(
+      req.params.villageId,
+      res.locals.validated.body,
+      req.user.id
+    );
 
-    if (!village) return null;
-
-    if (village.status === 'ARCHIVED') {
-      throw makeError(
-        'Cannot modify agriculture of an archived village',
-        409
-      );
+    if (!product) {
+      return res.status(404).json({
+        success: false,
+        message: 'Village not found'
+      });
     }
 
-    const product = await tx.agriculturalProduct.create({
-      data: {
-        ...data,
-        villageId: village.id
-      }
+    return res.status(201).json({
+      success: true,
+      message: 'Agricultural product created successfully',
+      data: product
     });
-
-    await tx.auditLog.create({
-      data: {
-        entityType: 'AgriculturalProduct',
-        entityId: product.id,
-        action: 'CREATE',
-        userId,
-        newData: auditSnapshot(product)
-      }
-    });
-
-    return product;
-  });
+  } catch (error) {
+    next(error);
+  }
 }
 
 // PATCH - Update agricultural product
-async function updateAgriculture(
-  villageId,
-  productId,
-  data,
-  userId
-) {
-  return prisma.$transaction(async (tx) => {
-    const village = await findVillage(tx, villageId);
+async function updateAgriculture(req, res, next) {
+  try {
+    const product = await service.updateAgriculture(
+      req.params.villageId,
+      req.params.productId,
+      res.locals.validated.body,
+      req.user.id
+    );
 
-    if (!village) return null;
-
-    if (village.status === 'ARCHIVED') {
-      throw makeError(
-        'Cannot modify agriculture of an archived village',
-        409
-      );
+    if (!product) {
+      return res.status(404).json({
+        success: false,
+        message: 'Village or agricultural product not found'
+      });
     }
 
-    const oldProduct = await tx.agriculturalProduct.findFirst({
-      where: {
-        id: productId,
-        villageId: village.id
-      }
+    return res.status(200).json({
+      success: true,
+      message: 'Agricultural product updated successfully',
+      data: product
     });
-
-    if (!oldProduct) return null;
-
-    const product = await tx.agriculturalProduct.update({
-      where: { id: productId },
-      data
-    });
-
-    await tx.auditLog.create({
-      data: {
-        entityType: 'AgriculturalProduct',
-        entityId: product.id,
-        action: 'UPDATE',
-        userId,
-        oldData: auditSnapshot(oldProduct),
-        newData: auditSnapshot(product)
-      }
-    });
-
-    return product;
-  });
+  } catch (error) {
+    next(error);
+  }
 }
 
 module.exports = {

@@ -67,6 +67,13 @@ router.patch(
   authorize('ADMIN', 'VERIFIER'),
   controller.verifyVillage
 );
+// PATCH - Publish village (ADMIN or EDITOR)
+router.patch(
+  '/:id/publish',
+  authenticate,
+  authorize('ADMIN', 'EDITOR'),
+  controller.publishVillage
+);
 // Population Records
 router.use('/:villageId/population', populationRoutes);
 router.use('/:villageId/geography', geographyRoutes);

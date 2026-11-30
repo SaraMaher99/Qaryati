@@ -1,11 +1,14 @@
-
 const service = require('./agriculture.service');
+
+const canSeePrivate = (user) =>
+  ['ADMIN', 'EDITOR', 'VERIFIER'].includes(user?.role);
 
 // GET - List agricultural products
 async function getAgriculture(req, res, next) {
   try {
     const products = await service.getAgriculture(
-      req.params.villageId
+      req.params.villageId,
+      canSeePrivate(req.user)
     );
 
     if (products === null) {

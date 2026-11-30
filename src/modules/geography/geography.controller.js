@@ -1,11 +1,16 @@
 
 const service = require('./geography.service');
 
+// Only these roles can see villages that are not public
+const canSeePrivate = (user) =>
+  ['ADMIN', 'EDITOR', 'VERIFIER'].includes(user?.role);
+
 // GET - Get village geography
 async function getGeography(req, res, next) {
   try {
     const result = await service.getGeography(
-      req.params.villageId
+      req.params.villageId,
+      canSeePrivate(req.user)
     );
 
     if (!result) {

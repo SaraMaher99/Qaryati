@@ -7,14 +7,14 @@ const createVillageSchema = z.object({
     currentNameEn: z.string().optional(),
     meaningOrigin: z.string().optional(),
     historicalOverview: z.string().trim().min(1).optional(),
-historicalOverviewSource: z.string().trim().min(1).optional(),
+    historicalOverviewSource: z.string().trim().min(1).optional(),
     governorate: z.enum(governorates),
     municipalRelation: z.string().optional(),
     locationDescription: z.string().optional(),
-    latitude: z.number().optional(),
-    longitude: z.number().optional(),
+    latitude: z.number().min(-90).max(90).optional(),
+    longitude: z.number().min(-180).max(180).optional(),
     elevation: z.number().int().optional(),
-    landArea: z.number().optional(),
+    landArea: z.number().min(0).optional(),
     alternativeNames: z.array(z.object({
       nameAr: z.string(),
       nameEn: z.string().optional(),
@@ -60,7 +60,10 @@ const queryVillageSchema = z.object({
     sortBy: z.enum(["currentNameAr","currentNameEn","governorate","createdAt","elevation"]).optional(),
     sortOrder: z.enum(["asc","desc"]).optional(),
     governorate: z.enum(governorates).optional(),
-    status: z.enum(["DRAFT","PUBLISHED","VERIFIED"]).optional(),
+    // ARCHIVED is only visible to ADMIN, EDITOR and VERIFIER. For other
+    // callers the list service already restricts results to
+    // PUBLISHED and VERIFIED villages, so they get an empty list.
+    status: z.enum(["DRAFT","PUBLISHED","VERIFIED","ARCHIVED"]).optional(),
     search: z.string().optional()
   })
 });

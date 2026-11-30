@@ -145,11 +145,37 @@ async function verifyVillage(req, res, next) {
   }
 }
 
+// PATCH - Publish village
+async function publishVillage(req, res, next) {
+  try {
+    const village = await service.publishVillage(
+      req.params.id,
+      req.user.id
+    );
+
+    if (!village) {
+      return res.status(404).json({
+        success: false,
+        message: "Village not found"
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Village published successfully",
+      data: village
+    });
+
+  } catch (e) {
+    next(e);
+  }
+}
 module.exports = {
   listVillages,
   getVillage,
   createVillage,
   updateVillage,
   archiveVillage,
-  verifyVillage
+  verifyVillage,
+  publishVillage
 };

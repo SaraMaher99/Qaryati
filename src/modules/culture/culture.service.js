@@ -11,13 +11,16 @@ function makeError(message, statusCode) {
   return error;
 }
 
-async function findVillage(db, villageId) {
+async function findVillage(db, villageId, canSeePrivate = true) {
   return db.village.findFirst({
     where: {
       OR: [
         { id: villageId },
         { slug: villageId }
-      ]
+      ],
+      ...(!canSeePrivate && {
+        status: { in: ['PUBLISHED', 'VERIFIED'] }
+      })
     },
     select: {
       id: true,
@@ -26,9 +29,8 @@ async function findVillage(db, villageId) {
   });
 }
 
-// GET - Get cultural characteristics for a village
-async function getCulture(villageId) {
-  const village = await findVillage(prisma, villageId);
+async function getCulture(villageId, canSeePrivate = false) {
+  const village = await findVillage(prisma, villageId, canSeePrivate);
 
   if (!village) return null;
 
