@@ -25,7 +25,7 @@ This report presents the performance and load testing activities conducted on th
 | Initial Dataset | 10,000 synthetic villages |
 | Deployment | Local environment |
 
-All tests were conducted against a dedicated local testing database. Docker was not used because of installation issues on the testing machine.
+The initial benchmarks were conducted against a dedicated local testing database without Docker due to installation issues on the testing machine. Additional Docker-based benchmarks were completed later and are reported in Section 15.
 
 ## 3. Performance Metrics
 
@@ -275,6 +275,15 @@ Results:
 - Skipped: 0
 
 All existing tests passed after the performance optimization.
+
+### Latest Regression Testing Update
+
+A subsequent regression test run on November 30, 2026, completed successfully with 73 passing tests and 0 failures.
+
+Additionally, 12 API integration tests passed with 0 failures.
+
+The earlier 69-test result above reflects the regression testing performed at the time of the performance optimization.
+
 ## 15. Docker-Based Performance Testing
 
 ### 15.1 Testing Environment
