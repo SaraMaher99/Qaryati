@@ -1,9 +1,16 @@
-const service = require('./agriculture.service');
 
-const canSeePrivate = (user) =>
-  ['ADMIN', 'EDITOR', 'VERIFIER'].includes(user?.role);
+const prisma = require('../../config/prisma');
 
-// GET - List agricultural products
+function auditSnapshot(data) {
+  return JSON.parse(JSON.stringify(data));
+}
+
+function makeError(message, statusCode) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+}
+
 async function findVillage(db, villageId, canSeePrivate = true) {
   return db.village.findFirst({
     where: {
@@ -38,56 +45,81 @@ async function getAgriculture(villageId, canSeePrivate = false) {
 }
 
 // POST - Create agricultural product
-async function createAgriculture(req, res, next) {
-  try {
-    const product = await service.createAgriculture(
-      req.params.villageId,
-      res.locals.validated.body,
-      req.user.id
-    );
+async function createAgriculture(villageId, data, userId) {
+  return prisma.$transaction(async (tx) => {
+    const village = await findVillage(tx, villageId);
 
-    if (!product) {
-      return res.status(404).json({
-        success: false,
-        message: 'Village not found'
-      });
+    if (!village) return null;
+
+    if (village.status === 'ARCHIVED') {
+      throw makeError(
+        'Cannot modify agriculture of an archived village',
+        409
+      );
     }
 
-    return res.status(201).json({
-      success: true,
-      message: 'Agricultural product created successfully',
-      data: product
+    const product = await tx.agriculturalProduct.create({
+      data: {
+        ...data,
+        villageId: village.id
+      }
     });
-  } catch (error) {
-    next(error);
-  }
+
+    await tx.auditLog.create({
+      data: {
+        entityType: 'AgriculturalProduct',
+        entityId: product.id,
+        action: 'CREATE',
+        userId,
+        newData: auditSnapshot(product)
+      }
+    });
+
+    return product;
+  });
 }
 
 // PATCH - Update agricultural product
-async function updateAgriculture(req, res, next) {
-  try {
-    const product = await service.updateAgriculture(
-      req.params.villageId,
-      req.params.productId,
-      res.locals.validated.body,
-      req.user.id
-    );
+async function updateAgriculture(villageId, productId, data, userId) {
+  return prisma.$transaction(async (tx) => {
+    const village = await findVillage(tx, villageId);
 
-    if (!product) {
-      return res.status(404).json({
-        success: false,
-        message: 'Village or agricultural product not found'
-      });
+    if (!village) return null;
+
+    if (village.status === 'ARCHIVED') {
+      throw makeError(
+        'Cannot modify agriculture of an archived village',
+        409
+      );
     }
 
-    return res.status(200).json({
-      success: true,
-      message: 'Agricultural product updated successfully',
-      data: product
+    const previousProduct = await tx.agriculturalProduct.findFirst({
+      where: {
+        id: productId,
+        villageId: village.id
+      }
     });
-  } catch (error) {
-    next(error);
-  }
+
+    if (!previousProduct) return null;
+
+    const product = await tx.agriculturalProduct.update({
+      where: { id: productId },
+      data
+    });
+
+    await tx.auditLog.create({
+      data: {
+        entityType: 'AgriculturalProduct',
+        entityId: product.id,
+        action: 'UPDATE',
+        userId,
+        oldData: auditSnapshot(previousProduct),
+        newData: auditSnapshot(product)
+      }
+    });
+
+    return product;
+  });
 }
 
 module.exports = {
