@@ -1,4 +1,3 @@
-
 const express = require('express');
 const router = express.Router({ mergeParams: true });
 
@@ -12,12 +11,14 @@ const {
 
 const {
   authenticate,
+  optionalAuthenticate,
   authorize
 } = require('../../middlewares/auth.middleware');
 
 // GET - List village cultural characteristics
 router.get(
   '/',
+  optionalAuthenticate,
   controller.getCulture
 );
 

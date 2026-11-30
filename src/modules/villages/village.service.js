@@ -384,11 +384,80 @@ async function verifyVillage(id, userId) {
   return result;
 }
 
+// PATCH - Publish village with audit log (DRAFT -> PUBLISHED)
+async function publishVillage(id, userId) {
+  const result = await prisma.$transaction(async (tx) => {
+    const oldVillage = await tx.village.findFirst({
+      where: {
+        OR: [
+          { id },
+          { slug: id }
+        ]
+      },
+      include: {
+        alternativeNames: true
+      }
+    });
+
+    if (!oldVillage) {
+      return null;
+    }
+
+    if (oldVillage.status === 'ARCHIVED') {
+      const error = new Error('Archived village cannot be published');
+      error.statusCode = 409;
+      throw error;
+    }
+
+    if (oldVillage.status === 'VERIFIED') {
+      const error = new Error('Verified village is already public');
+      error.statusCode = 409;
+      throw error;
+    }
+
+    // Avoid recording the same publish operation twice
+    if (oldVillage.status === 'PUBLISHED') {
+      return oldVillage;
+    }
+
+    const village = await tx.village.update({
+      where: {
+        id: oldVillage.id
+      },
+      data: {
+        status: 'PUBLISHED'
+      },
+      include: {
+        alternativeNames: true
+      }
+    });
+
+    await tx.auditLog.create({
+      data: {
+        entityType: 'Village',
+        entityId: village.id,
+        action: 'PUBLISH',
+        userId,
+        oldData: auditSnapshot(oldVillage),
+        newData: auditSnapshot(village)
+      }
+    });
+
+    return village;
+  });
+
+  if (result) {
+    invalidateVillageCache();
+  }
+
+  return result;
+}
 module.exports = {
   getAllVillages,
   getVillageById,
   createVillage,
   updateVillage,
   archiveVillage,
-  verifyVillage
+  verifyVillage,
+  publishVillage
 };

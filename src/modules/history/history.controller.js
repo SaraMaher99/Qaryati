@@ -1,11 +1,16 @@
 
 const service = require('./history.service');
 
+// Only these roles can see villages that are not public
+const canSeePrivate = (user) =>
+  ['ADMIN', 'EDITOR', 'VERIFIER'].includes(user?.role);
+
 // GET - Get historical events
 async function getHistory(req, res, next) {
   try {
     const events = await service.getHistory(
-      req.params.villageId
+      req.params.villageId,
+      canSeePrivate(req.user)
     );
 
     if (events === null) {

@@ -23,13 +23,20 @@ function prepareData(data) {
   return result;
 }
 
-async function findVillage(db, villageId) {
+// Find a village by id or slug.
+// Writes call this with the default (canSeePrivate = true) because they
+// must also see ARCHIVED villages in order to reject the change with 409.
+// Public reads pass false and only get PUBLISHED and VERIFIED villages.
+async function findVillage(db, villageId, canSeePrivate = true) {
   return db.village.findFirst({
     where: {
       OR: [
         { id: villageId },
         { slug: villageId }
-      ]
+      ],
+      ...(!canSeePrivate && {
+        status: { in: ['PUBLISHED', 'VERIFIED'] }
+      })
     },
     select: {
       id: true,
@@ -39,8 +46,8 @@ async function findVillage(db, villageId) {
 }
 
 // GET - Get historical events for a village
-async function getHistory(villageId) {
-  const village = await findVillage(prisma, villageId);
+async function getHistory(villageId, canSeePrivate = false) {
+  const village = await findVillage(prisma, villageId, canSeePrivate);
 
   if (!village) return null;
 

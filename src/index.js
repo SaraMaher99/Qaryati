@@ -122,7 +122,12 @@ app.use((err, req, res, next) => {
   });
 });
 
-// Start server
-app.listen(PORT, () => {
-  console.info(`[INFO] Server running on port ${PORT}`);
-});
+module.exports = app;
+
+// Start the server only when this file is run directly,
+// so tests can import the app without opening a port.
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.info(`[INFO] Server running on port ${PORT}`);
+  });
+}

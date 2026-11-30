@@ -1,4 +1,3 @@
-
 const prisma = require('../../config/prisma');
 
 function auditSnapshot(data) {
@@ -29,14 +28,24 @@ function handleDatabaseError(error) {
   throw error;
 }
 
-// GET - Population history for one village
-async function getPopulationHistory(villageId) {
-  const village = await prisma.village.findFirst({
+// Find a village by id or slug.
+// Callers who cannot see private villages only get PUBLISHED
+// and VERIFIED villages, so DRAFT and ARCHIVED ones look missing.
+function findVisibleVillage(villageId, canSeePrivate) {
+  return prisma.village.findFirst({
     where: {
-      OR: [{ id: villageId }, { slug: villageId }]
+      OR: [{ id: villageId }, { slug: villageId }],
+      ...(!canSeePrivate && {
+        status: { in: ['PUBLISHED', 'VERIFIED'] }
+      })
     },
     select: { id: true }
   });
+}
+
+// GET - Population history for one village
+async function getPopulationHistory(villageId, canSeePrivate = false) {
+  const village = await findVisibleVillage(villageId, canSeePrivate);
 
   if (!village) return null;
 
@@ -150,17 +159,9 @@ async function updatePopulation(
   }
 }
 
-
-async function getPopulationStatistics(villageId) {
-  const village = await prisma.village.findFirst({
-    where: {
-      OR: [
-        { id: villageId },
-        { slug: villageId }
-      ]
-    },
-    select: { id: true }
-  });
+// GET - Population statistics (raw SQL aggregation)
+async function getPopulationStatistics(villageId, canSeePrivate = false) {
+  const village = await findVisibleVillage(villageId, canSeePrivate);
 
   if (!village) return null;
 

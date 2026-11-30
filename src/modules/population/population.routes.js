@@ -1,4 +1,3 @@
-
 const express = require('express');
 const router = express.Router({ mergeParams: true });
 
@@ -12,12 +11,14 @@ const {
 
 const {
   authenticate,
+  optionalAuthenticate,
   authorize
 } = require('../../middlewares/auth.middleware');
 
 // GET - Population history
 router.get(
   '/',
+  optionalAuthenticate,
   controller.getPopulationHistory
 );
 
@@ -42,6 +43,8 @@ router.patch(
 // GET - Population statistics using Raw SQL
 router.get(
   '/statistics',
+  optionalAuthenticate,
   controller.getPopulationStatistics
 );
+
 module.exports = router;

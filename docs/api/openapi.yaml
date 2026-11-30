@@ -519,6 +519,42 @@ paths:
               example:
                 success: false
                 message: Archived village cannot be verified
+        /api/v1/villages/{id}/publish:
+    patch:
+      summary: Publish a village
+      operationId: publishVillage
+      description: Requires ADMIN or EDITOR. Sets the status PUBLISHED on a DRAFT village. An already published village is returned unchanged. A VERIFIED or ARCHIVED village returns 409.
+      tags:
+        - Villages
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/VillageIdOrSlug'
+      responses:
+        '200':
+          description: The published village.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Village'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /api/v1/villages/{villageId}/population:
     get:
       tags:

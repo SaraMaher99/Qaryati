@@ -1,11 +1,15 @@
-
 const service = require('./facilities.service');
+
+// Only these roles can see villages that are not public
+const canSeePrivate = (user) =>
+  ['ADMIN', 'EDITOR', 'VERIFIER'].includes(user?.role);
 
 // GET - List public facilities
 async function getFacilities(req, res, next) {
   try {
     const facilities = await service.getFacilities(
-      req.params.villageId
+      req.params.villageId,
+      canSeePrivate(req.user)
     );
 
     if (facilities === null) {

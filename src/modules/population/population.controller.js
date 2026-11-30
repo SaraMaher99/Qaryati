@@ -1,11 +1,15 @@
-
 const service = require('./population.service');
+
+// Only these roles can see villages that are not public
+const canSeePrivate = (user) =>
+  ['ADMIN', 'EDITOR', 'VERIFIER'].includes(user?.role);
 
 // GET - Population history
 async function getPopulationHistory(req, res, next) {
   try {
     const records = await service.getPopulationHistory(
-      req.params.villageId
+      req.params.villageId,
+      canSeePrivate(req.user)
     );
 
     if (records === null) {
@@ -84,10 +88,12 @@ async function updatePopulation(req, res, next) {
   }
 }
 
+// GET - Population statistics
 async function getPopulationStatistics(req, res, next) {
   try {
     const statistics = await service.getPopulationStatistics(
-      req.params.villageId
+      req.params.villageId,
+      canSeePrivate(req.user)
     );
 
     if (statistics === null) {

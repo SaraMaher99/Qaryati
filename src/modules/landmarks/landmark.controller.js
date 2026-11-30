@@ -1,11 +1,15 @@
-
 const service = require('./landmark.service');
+
+// Only these roles can see villages that are not public
+const canSeePrivate = (user) =>
+  ['ADMIN', 'EDITOR', 'VERIFIER'].includes(user?.role);
 
 // GET - Get village landmarks
 async function getLandmarks(req, res, next) {
   try {
     const landmarks = await service.getLandmarks(
-      req.params.villageId
+      req.params.villageId,
+      canSeePrivate(req.user)
     );
 
     if (landmarks === null) {
