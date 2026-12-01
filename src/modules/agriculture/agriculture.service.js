@@ -1,129 +1,96 @@
 
 const prisma = require('../../config/prisma');
 
-function auditSnapshot(data) {
-  return JSON.parse(JSON.stringify(data));
-}
+const PUBLIC_VILLAGE_STATUSES = ['PUBLISHED', 'VERIFIED'];
 
-function makeError(message, statusCode) {
-  const error = new Error(message);
-  error.statusCode = statusCode;
-  return error;
-}
+function findVillage(db, villageId, canSeePrivate = true) {
+  const visibility = canSeePrivate
+    ? {}
+    : { status: { in: PUBLIC_VILLAGE_STATUSES } };
 
-async function findVillage(db, villageId, canSeePrivate = true) {
   return db.village.findFirst({
     where: {
-      OR: [
-        { id: villageId },
-        { slug: villageId }
-      ],
-      ...(!canSeePrivate && {
-        status: { in: ['PUBLISHED', 'VERIFIED'] }
-      })
+      OR: [{ id: villageId }, { slug: villageId }],
+      ...visibility
     },
-    select: {
-      id: true,
-      status: true
-    }
+    select: { id: true, status: true }
   });
 }
 
-// GET - Get agricultural products for a village
+function archivedVillageError() {
+  const error = new Error('Cannot modify agriculture of an archived village');
+  error.statusCode = 409;
+  return error;
+}
+
+// Keep audit values JSON-compatible (including Date -> ISO string).
+function auditValue(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+// All write operations share the same village and transaction checks.
+function withWritableVillage(villageId, operation) {
+  return prisma.$transaction(async (tx) => {
+    const village = await findVillage(tx, villageId);
+    if (!village) return null;
+    if (village.status === 'ARCHIVED') throw archivedVillageError();
+
+    return operation(tx, village.id);
+  });
+}
+
+function logAgricultureChange(tx, action, product, userId, previous) {
+  const auditData = {
+    entityType: 'AgriculturalProduct',
+    entityId: product.id,
+    action,
+    userId,
+    newData: auditValue(product)
+  };
+
+  if (previous !== undefined) {
+    auditData.oldData = auditValue(previous);
+  }
+
+  return tx.auditLog.create({ data: auditData });
+}
+
 async function getAgriculture(villageId, canSeePrivate = false) {
   const village = await findVillage(prisma, villageId, canSeePrivate);
-
   if (!village) return null;
 
   return prisma.agriculturalProduct.findMany({
     where: { villageId: village.id },
-    orderBy: [
-      { isMajor: 'desc' },
-      { createdAt: 'desc' }
-    ]
+    orderBy: [{ isMajor: 'desc' }, { createdAt: 'desc' }]
   });
 }
 
-// POST - Create agricultural product
-async function createAgriculture(villageId, data, userId) {
-  return prisma.$transaction(async (tx) => {
-    const village = await findVillage(tx, villageId);
-
-    if (!village) return null;
-
-    if (village.status === 'ARCHIVED') {
-      throw makeError(
-        'Cannot modify agriculture of an archived village',
-        409
-      );
-    }
-
+function createAgriculture(villageId, data, userId) {
+  return withWritableVillage(villageId, async (tx, resolvedVillageId) => {
     const product = await tx.agriculturalProduct.create({
-      data: {
-        ...data,
-        villageId: village.id
-      }
+      data: { ...data, villageId: resolvedVillageId }
     });
 
-    await tx.auditLog.create({
-      data: {
-        entityType: 'AgriculturalProduct',
-        entityId: product.id,
-        action: 'CREATE',
-        userId,
-        newData: auditSnapshot(product)
-      }
-    });
-
+    await logAgricultureChange(tx, 'CREATE', product, userId);
     return product;
   });
 }
 
-// PATCH - Update agricultural product
-async function updateAgriculture(villageId, productId, data, userId) {
-  return prisma.$transaction(async (tx) => {
-    const village = await findVillage(tx, villageId);
-
-    if (!village) return null;
-
-    if (village.status === 'ARCHIVED') {
-      throw makeError(
-        'Cannot modify agriculture of an archived village',
-        409
-      );
-    }
-
-    const previousProduct = await tx.agriculturalProduct.findFirst({
-      where: {
-        id: productId,
-        villageId: village.id
-      }
+function updateAgriculture(villageId, productId, data, userId) {
+  return withWritableVillage(villageId, async (tx, resolvedVillageId) => {
+    const previous = await tx.agriculturalProduct.findFirst({
+      where: { id: productId, villageId: resolvedVillageId }
     });
-
-    if (!previousProduct) return null;
+    if (!previous) return null;
 
     const product = await tx.agriculturalProduct.update({
       where: { id: productId },
       data
     });
 
-    await tx.auditLog.create({
-      data: {
-        entityType: 'AgriculturalProduct',
-        entityId: product.id,
-        action: 'UPDATE',
-        userId,
-        oldData: auditSnapshot(previousProduct),
-        newData: auditSnapshot(product)
-      }
-    });
-
+    await logAgricultureChange(tx, 'UPDATE', product, userId, previous);
     return product;
   });
 }
 
-module.exports = {
-  getAgriculture,
-  createAgriculture,
-  updateAgriculture
-};
+module.exports = { getAgriculture, createAgriculture, updateAgriculture };
