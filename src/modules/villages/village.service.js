@@ -1,48 +1,53 @@
+
 const prisma = require('../../config/prisma');
 const { getPagination } = require('../../utils/pagination');
 const { randomUUID } = require('crypto');
 const cache = require('../../utils/cache');
 
+const PUBLIC_STATUSES = ['PUBLISHED', 'VERIFIED'];
+const WITH_NAMES = { alternativeNames: true };
+
 let cacheVersion = 0;
 
-// Invalidate cached village lists after successful writes
 function invalidateVillageCache() {
-  cacheVersion++;
+  cacheVersion += 1;
   cache.clear();
 }
 
-// Convert village data to a JSON-safe audit snapshot
-function auditSnapshot(village) {
-  return JSON.parse(JSON.stringify(village));
+function villageLookup(id) {
+  return {
+    OR: [{ id }, { slug: id }]
+  };
 }
 
-// GET - List all villages with caching
-async function getAllVillages(query, canSeePrivate = false) {
-  const { page, limit, skip, sortBy, sortOrder } =
-    getPagination(query);
+function conflict(message) {
+  const error = new Error(message);
+  error.statusCode = 409;
+  return error;
+}
 
-  const { governorate, status, search } = query;
+function auditSnapshot(value) {
+  return JSON.parse(JSON.stringify(value));
+}
 
-const cacheKey = JSON.stringify({
-  page,
-  limit,
-  sortBy,
-  sortOrder,
-  governorate,
-  status,
-  search,
-  canSeePrivate
-});
+async function recordAudit(tx, action, userId, village, oldVillage) {
+  const data = {
+    entityType: 'Village',
+    entityId: village.id,
+    action,
+    userId,
+    newData: auditSnapshot(village)
+  };
 
-  // Return cached results when available
-  const cachedResult = cache.get(cacheKey);
-
-  if (cachedResult !== null) {
-    return cachedResult;
+  if (oldVillage !== undefined) {
+    data.oldData = auditSnapshot(oldVillage);
   }
 
-  const currentVersion = cacheVersion;
+  await tx.auditLog.create({ data });
+}
 
+function buildVillageFilter(query, canSeePrivate) {
+  const { governorate, status, search } = query;
   const where = {};
 
   if (governorate) {
@@ -52,77 +57,77 @@ const cacheKey = JSON.stringify({
   if (status) {
     where.status = status;
   }
-  if (!canSeePrivate) {
-  where.AND = [
-    { status: { in: ['PUBLISHED', 'VERIFIED'] } }
-  ];
-}
 
-  if (search) {
-    where.OR = [
-      {
-        currentNameAr: {
-          contains: search,
-          mode: 'insensitive'
-        }
-      },
-      {
-        currentNameEn: {
-          contains: search,
-          mode: 'insensitive'
-        }
-      },
-      {
-        meaningOrigin: {
-          contains: search,
-          mode: 'insensitive'
-        }
-      },
-      {
-        slug: {
-          contains: search,
-          mode: 'insensitive'
-        }
-      },
-      {
-        alternativeNames: {
-          some: {
-            nameAr: {
-              contains: search,
-              mode: 'insensitive'
-            }
-          }
-        }
-      }
+  if (!canSeePrivate) {
+    where.AND = [
+      { status: { in: PUBLIC_STATUSES } }
     ];
   }
 
+  if (search) {
+    const textMatch = {
+      contains: search,
+      mode: 'insensitive'
+    };
+
+    where.OR = [
+      'currentNameAr',
+      'currentNameEn',
+      'meaningOrigin',
+      'slug'
+    ].map((field) => ({
+      [field]: textMatch
+    }));
+
+    where.OR.push({
+      alternativeNames: {
+        some: { nameAr: textMatch }
+      }
+    });
+  }
+
+  return where;
+}
+
+// GET - List villages with caching
+async function getAllVillages(query, canSeePrivate = false) {
+  const { page, limit, skip, sortBy, sortOrder } =
+    getPagination(query);
+
+  const cacheKey = JSON.stringify({
+    page,
+    limit,
+    sortBy,
+    sortOrder,
+    governorate: query.governorate,
+    status: query.status,
+    search: query.search,
+    canSeePrivate
+  });
+
+  const cached = cache.get(cacheKey);
+
+  if (cached !== null) {
+    return cached;
+  }
+
+  const currentVersion = cacheVersion;
+  const where = buildVillageFilter(query, canSeePrivate);
+
   const [total, data] = await Promise.all([
-    prisma.village.count({
-      where
-    }),
+    prisma.village.count({ where }),
 
     prisma.village.findMany({
       where,
       skip,
       take: limit,
-      orderBy: {
-        [sortBy]: sortOrder
-      },
-      include: {
-        alternativeNames: true
-      }
+      orderBy: { [sortBy]: sortOrder },
+      include: WITH_NAMES
     })
   ]);
 
-  const result = {
-    data,
-    total,
-    page,
-    limit
-  };
+  const result = { data, total, page, limit };
 
-  // Avoid caching outdated results after concurrent writes
   if (currentVersion === cacheVersion) {
     cache.set(cacheKey, result);
   }
@@ -130,18 +135,16 @@ const cacheKey = JSON.stringify({
   return result;
 }
 
-// GET - Get village by ID or slug
+// GET - Village by ID or slug
 async function getVillageById(id, canSeePrivate = false) {
+  const where = villageLookup(id);
+
+  if (!canSeePrivate) {
+    where.status = { in: PUBLIC_STATUSES };
+  }
+
   return prisma.village.findFirst({
-   where: {
-  OR: [
-    { id },
-    { slug: id }
-  ],
-  ...(!canSeePrivate && {
-    status: { in: ['PUBLISHED', 'VERIFIED'] }
-  })
-},
+    where,
     include: {
       alternativeNames: true,
       _count: {
@@ -153,7 +156,7 @@ async function getVillageById(id, canSeePrivate = false) {
   });
 }
 
-// POST - Create village with audit log
+// POST - Create village
 async function createVillage(data, createdById) {
   const slug =
     data.currentNameAr
@@ -169,87 +172,62 @@ async function createVillage(data, createdById) {
       data: {
         ...villageData,
         slug,
-
         createdBy: {
-          connect: {
-            id: createdById
-          }
+          connect: { id: createdById }
         },
-
         alternativeNames: alternativeNames
-          ? {
-              create: alternativeNames
-            }
+          ? { create: alternativeNames }
           : undefined
       },
-
-      include: {
-        alternativeNames: true
-      }
+      include: WITH_NAMES
     });
 
-    await tx.auditLog.create({
-      data: {
-        entityType: 'Village',
-        entityId: village.id,
-        action: 'CREATE',
-        userId: createdById,
-        newData: auditSnapshot(village)
-      }
-    });
+    await recordAudit(
+      tx,
+      'CREATE',
+      createdById,
+      village
+    );
 
     return village;
   });
 
-  // Clear cache after the transaction succeeds
   invalidateVillageCache();
-
   return result;
 }
 
-// PATCH - Update village with audit log
-async function updateVillage(id, data, userId) {
+// Shared logic for village updates and status changes
+async function mutateVillage(id, userId, action, determineChange) {
   const result = await prisma.$transaction(async (tx) => {
-    const oldVillage = await tx.village.findFirst({
-      where: {
-        OR: [
-          { id },
-          { slug: id }
-        ]
-      },
-      include: {
-        alternativeNames: true
-      }
+    const previous = await tx.village.findFirst({
+      where: villageLookup(id),
+      include: WITH_NAMES
     });
 
-    if (!oldVillage) {
+    if (!previous) {
       return null;
     }
-if (oldVillage.status === 'ARCHIVED') {
-  const error = new Error('Cannot modify an archived village');
-  error.statusCode = 409;
-  throw error;
-}
+
+    const change = determineChange(previous);
+
+    // No update needed if the status is already set
+    if (change === null) {
+      return previous;
+    }
+
     const village = await tx.village.update({
-      where: {
-        id: oldVillage.id
-      },
-      data,
-      include: {
-        alternativeNames: true
-      }
+      where: { id: previous.id },
+      data: change,
+      include: WITH_NAMES
     });
 
-    await tx.auditLog.create({
-      data: {
-        entityType: 'Village',
-        entityId: village.id,
-        action: 'UPDATE',
-        userId,
-        oldData: auditSnapshot(oldVillage),
-        newData: auditSnapshot(village)
-      }
-    });
+    await recordAudit(
+      tx,
+      action,
+      userId,
+      village,
+      previous
+    );
 
     return village;
   });
@@ -261,197 +239,61 @@ if (oldVillage.status === 'ARCHIVED') {
   return result;
 }
 
-// PATCH - Archive village with audit log
-async function archiveVillage(id, userId) {
-  const result = await prisma.$transaction(async (tx) => {
-    const oldVillage = await tx.village.findFirst({
-      where: {
-        OR: [
-          { id },
-          { slug: id }
-        ]
-      },
-      include: {
-        alternativeNames: true
-      }
-    });
+// PATCH - Update village
+function updateVillage(id, data, userId) {
+  return mutateVillage(id, userId, 'UPDATE', (village) => {
+    if (village.status === 'ARCHIVED') {
+      throw conflict('Cannot modify an archived village');
+    }
 
-    if (!oldVillage) {
+    return data;
+  });
+}
+
+// PATCH - Archive village
+function archiveVillage(id, userId) {
+  return mutateVillage(id, userId, 'ARCHIVE', (village) =>
+    village.status === 'ARCHIVED'
+      ? null
+      : { status: 'ARCHIVED' }
+  );
+}
+
+// PATCH - Verify village
+function verifyVillage(id, userId) {
+  return mutateVillage(id, userId, 'VERIFY', (village) => {
+    if (village.status === 'ARCHIVED') {
+      throw conflict('Archived village cannot be verified');
+    }
+
+    if (village.status === 'VERIFIED') {
       return null;
     }
 
-    // Avoid recording the same archive operation twice
-    if (oldVillage.status === 'ARCHIVED') {
-      return oldVillage;
-    }
-
-    const village = await tx.village.update({
-      where: {
-        id: oldVillage.id
-      },
-      data: {
-        status: 'ARCHIVED'
-      },
-      include: {
-        alternativeNames: true
-      }
-    });
-
-    await tx.auditLog.create({
-      data: {
-        entityType: 'Village',
-        entityId: village.id,
-        action: 'ARCHIVE',
-        userId,
-        oldData: auditSnapshot(oldVillage),
-        newData: auditSnapshot(village)
-      }
-    });
-
-    return village;
+    return {
+      status: 'VERIFIED',
+      verifiedById: userId
+    };
   });
-
-  if (result) {
-    invalidateVillageCache();
-  }
-
-  return result;
 }
 
-// PATCH - Verify village with audit log
-async function verifyVillage(id, userId) {
-  const result = await prisma.$transaction(async (tx) => {
-    const oldVillage = await tx.village.findFirst({
-      where: {
-        OR: [
-          { id },
-          { slug: id }
-        ]
-      },
-      include: {
-        alternativeNames: true
-      }
-    });
-
-    if (!oldVillage) {
-      return null;
+// PATCH - Publish village
+function publishVillage(id, userId) {
+  return mutateVillage(id, userId, 'PUBLISH', (village) => {
+    if (village.status === 'ARCHIVED') {
+      throw conflict('Archived village cannot be published');
     }
 
-    if (oldVillage.status === 'ARCHIVED') {
-      const error = new Error(
-        'Archived village cannot be verified'
-      );
-
-      error.statusCode = 409;
-      throw error;
+    if (village.status === 'VERIFIED') {
+      throw conflict('Verified village is already public');
     }
 
-    if (oldVillage.status === 'VERIFIED') {
-      return oldVillage;
-    }
-
-    const village = await tx.village.update({
-      where: {
-        id: oldVillage.id
-      },
-      data: {
-        status: 'VERIFIED',
-        verifiedById: userId
-      },
-      include: {
-        alternativeNames: true
-      }
-    });
-
-    await tx.auditLog.create({
-      data: {
-        entityType: 'Village',
-        entityId: village.id,
-        action: 'VERIFY',
-        userId,
-        oldData: auditSnapshot(oldVillage),
-        newData: auditSnapshot(village)
-      }
-    });
-
-    return village;
+    return village.status === 'PUBLISHED'
+      ? null
+      : { status: 'PUBLISHED' };
   });
-
-  if (result) {
-    invalidateVillageCache();
-  }
-
-  return result;
 }
 
-// PATCH - Publish village with audit log (DRAFT -> PUBLISHED)
-async function publishVillage(id, userId) {
-  const result = await prisma.$transaction(async (tx) => {
-    const oldVillage = await tx.village.findFirst({
-      where: {
-        OR: [
-          { id },
-          { slug: id }
-        ]
-      },
-      include: {
-        alternativeNames: true
-      }
-    });
-
-    if (!oldVillage) {
-      return null;
-    }
-
-    if (oldVillage.status === 'ARCHIVED') {
-      const error = new Error('Archived village cannot be published');
-      error.statusCode = 409;
-      throw error;
-    }
-
-    if (oldVillage.status === 'VERIFIED') {
-      const error = new Error('Verified village is already public');
-      error.statusCode = 409;
-      throw error;
-    }
-
-    // Avoid recording the same publish operation twice
-    if (oldVillage.status === 'PUBLISHED') {
-      return oldVillage;
-    }
-
-    const village = await tx.village.update({
-      where: {
-        id: oldVillage.id
-      },
-      data: {
-        status: 'PUBLISHED'
-      },
-      include: {
-        alternativeNames: true
-      }
-    });
-
-    await tx.auditLog.create({
-      data: {
-        entityType: 'Village',
-        entityId: village.id,
-        action: 'PUBLISH',
-        userId,
-        oldData: auditSnapshot(oldVillage),
-        newData: auditSnapshot(village)
-      }
-    });
-
-    return village;
-  });
-
-  if (result) {
-    invalidateVillageCache();
-  }
-
-  return result;
-}
 module.exports = {
   getAllVillages,
   getVillageById,
