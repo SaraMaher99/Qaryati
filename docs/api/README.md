@@ -1,147 +1,549 @@
+
 # Qaryati REST API Documentation
 
-- **Spec:** [`openapi.yaml`](./openapi.yaml) (OpenAPI 3.0.3, 32 operations, validated)
+- **Spec:** [`openapi.yaml`](./openapi.yaml) (OpenAPI 3.0.3, 33 operations)
 - **Design review:** [`design-review.md`](./design-review.md)
-- **Base URL:** `http://localhost:8000` · **API prefix:** `/api/v1`
+- **Base URL:** `http://localhost:8000`
+- **API prefix:** `/api/v1`
 
 ## Importing into Apidog
 
-1. Apidog → *Project* → **Settings → Import Data → OpenAPI/Swagger**.
-2. Choose `docs/api/openapi.yaml` (or paste its raw GitHub URL for auto-sync).
-3. Import mode: *Smart merge*. Endpoints are grouped by the tags: Auth, Villages, Population, Geography, History, Landmarks, Culture, Agriculture, Facilities, Geocoding, System.
-4. In **Environments**, create `local` with base URL `http://localhost:8000`.
-5. Run `POST /auth/login`, copy `data.token`, and put it in the **Auth → Bearer Token** of the project (or an environment variable `{{token}}`). Protected endpoints are marked with the lock icon.
+1. Open Apidog → Project → Settings → Import Data → OpenAPI/Swagger.
+2. Choose `docs/api/openapi.yaml`.
+3. Use Smart merge when updating an existing project.
+4. Endpoints are grouped into Auth, Villages, Population, Geography, History, Landmarks, Culture, Agriculture, Facilities, Geocoding, and System.
+5. Create a local environment with base URL `http://localhost:8000`.
+6. Run `POST /api/v1/auth/login` to obtain a JWT.
+7. Set the JWT in the Authorization Bearer Token configuration for protected endpoints.
 
-## Endpoint summary
+## Endpoint Summary
 
-`🔓` = public · `🔒 roles` = JWT required with one of the roles.
+`PUBLIC` means no JWT is required.
+
+`PROTECTED` means authentication and the specified role are required.
+
+All paths in this table are relative to the API prefix `/api/v1`, except `/health`.
 
 | Method | Path | Access | Success | Notes |
 |---|---|---|---|---|
-| POST | `/auth/register` | 🔓 | 201 | Always creates a `VIEWER` |
-| POST | `/auth/login` | 🔓 (5/15 min) | 200 | Returns JWT |
-| GET | `/villages` | 🔓 | 200 | Paginated, filter, search, sort |
-| POST | `/villages` | 🔒 ADMIN, EDITOR | 201 | Starts as `DRAFT` |
-| GET | `/villages/{id}` | 🔓 | 200 | `id` or `slug` |
-| PATCH | `/villages/{id}` | 🔒 ADMIN, EDITOR | 200 | Partial update |
-| PATCH | `/villages/{id}/archive` | 🔒 ADMIN, EDITOR | 200 | Idempotent |
-| PATCH | `/villages/{id}/verify` | 🔒 ADMIN, VERIFIER | 200 | 409 if archived |
-| GET/POST | `/villages/{villageId}/population` | GET 🔓 / POST 🔒 ADMIN, EDITOR | 200 / 201 | 409 duplicate `(year, source)` |
-| PATCH | `/villages/{villageId}/population/{recordId}` | 🔒 ADMIN, EDITOR | 200 | |
-| GET | `/villages/{villageId}/population/statistics` | 🔓 | 200 | Raw-SQL aggregation per year |
-| GET/POST | `/villages/{villageId}/geography` | GET 🔓 / POST 🔒 ADMIN, EDITOR | 200 / 201 | One record per village |
-| PATCH | `/villages/{villageId}/geography` | 🔒 ADMIN, EDITOR | 200 | Singleton, no child id |
-| GET/POST | `/villages/{villageId}/history` | same pattern | 200 / 201 | |
-| PATCH | `/villages/{villageId}/history/{eventId}` | 🔒 ADMIN, EDITOR | 200 | |
-| GET/POST | `/villages/{villageId}/landmarks` | same pattern | 200 / 201 | |
-| PATCH | `/villages/{villageId}/landmarks/{landmarkId}` | 🔒 ADMIN, EDITOR | 200 | |
-| GET/POST | `/villages/{villageId}/culture` | same pattern | 200 / 201 | |
-| PATCH | `/villages/{villageId}/culture/{cultureId}` | 🔒 ADMIN, EDITOR | 200 | |
-| GET/POST | `/villages/{villageId}/agriculture` | same pattern | 200 / 201 | |
-| PATCH | `/villages/{villageId}/agriculture/{productId}` | 🔒 ADMIN, EDITOR | 200 | |
-| GET/POST | `/villages/{villageId}/facilities` | same pattern | 200 / 201 | |
-| PATCH | `/villages/{villageId}/facilities/{facilityId}` | 🔒 ADMIN, EDITOR | 200 | |
-| GET | `/villages/{villageId}/geocoding` | 🔒 ADMIN, EDITOR | 200 | Nominatim suggestion |
-| GET | `/health` | 🔓 (outside `/api/v1`) | 200 | |
+| POST | `/auth/register` | PUBLIC | 201 | Registers a VIEWER |
+| POST | `/auth/login` | PUBLIC | 200 | Returns a JWT |
+| GET | `/villages` | PUBLIC | 200 | Search, filtering, sorting, pagination |
+| POST | `/villages` | ADMIN, EDITOR | 201 | Creates a DRAFT village |
+| GET | `/villages/{id}` | PUBLIC | 200 | Supports ID or slug |
+| PATCH | `/villages/{id}` | ADMIN, EDITOR | 200 | Partial update |
+| PATCH | `/villages/{id}/publish` | ADMIN, EDITOR | 200 | Publishes DRAFT; conflicts return 409 |
+| PATCH | `/villages/{id}/verify` | ADMIN, VERIFIER | 200 | Marks village VERIFIED |
+| PATCH | `/villages/{id}/archive` | ADMIN, EDITOR | 200 | Archives village |
+| GET/POST | `/villages/{villageId}/population` | GET PUBLIC / POST ADMIN, EDITOR | 200 / 201 | Population history |
+| PATCH | `/villages/{villageId}/population/{recordId}` | ADMIN, EDITOR | 200 | Update population |
+| GET | `/villages/{villageId}/population/statistics` | PUBLIC | 200 | Raw SQL statistics |
+| GET/POST | `/villages/{villageId}/geography` | GET PUBLIC / POST ADMIN, EDITOR | 200 / 201 | Geographic information |
+| PATCH | `/villages/{villageId}/geography` | ADMIN, EDITOR | 200 | Update geography |
+| GET/POST | `/villages/{villageId}/history` | GET PUBLIC / POST ADMIN, EDITOR | 200 / 201 | Historical events |
+| PATCH | `/villages/{villageId}/history/{eventId}` | ADMIN, EDITOR | 200 | Update event |
+| GET/POST | `/villages/{villageId}/landmarks` | GET PUBLIC / POST ADMIN, EDITOR | 200 / 201 | Landmarks |
+| PATCH | `/villages/{villageId}/landmarks/{landmarkId}` | ADMIN, EDITOR | 200 | Update landmark |
+| GET/POST | `/villages/{villageId}/culture` | GET PUBLIC / POST ADMIN, EDITOR | 200 / 201 | Cultural information |
+| PATCH | `/villages/{villageId}/culture/{cultureId}` | ADMIN, EDITOR | 200 | Update culture |
+| GET/POST | `/villages/{villageId}/agriculture` | GET PUBLIC / POST ADMIN, EDITOR | 200 / 201 | Agricultural products |
+| PATCH | `/villages/{villageId}/agriculture/{productId}` | ADMIN, EDITOR | 200 | Update agriculture |
+| GET/POST | `/villages/{villageId}/facilities` | GET PUBLIC / POST ADMIN, EDITOR | 200 / 201 | Public facilities |
+| PATCH | `/villages/{villageId}/facilities/{facilityId}` | ADMIN, EDITOR | 200 | Update facility |
+| GET | `/villages/{villageId}/geocoding` | ADMIN, EDITOR | 200 | Nominatim geocoding suggestion |
+| GET | `/health` | PUBLIC | 200 | Outside API prefix |
 
-There are no `DELETE` endpoints; villages are archived instead of removed.
+The API provides 33 documented operations.
+
+No DELETE endpoints are implemented. Villages are archived instead of permanently removed.
+
+## Village Visibility Rules
+
+Public API access does not mean all village records are publicly visible.
+
+Anonymous users and VIEWER accounts can read only:
+
+- PUBLISHED villages.
+- VERIFIED villages.
+
+DRAFT and ARCHIVED villages are not exposed through public village queries.
+
+Authenticated ADMIN, EDITOR, and VERIFIER users may access private village records.
+
+The same visibility rules apply to village details and associated village information.
+
+An unauthorized attempt to retrieve a private village may result in HTTP 404.
+
+An invalid Authorization token returns HTTP 401 even on a normally public endpoint.
+
+## Village Lifecycle
+
+Qaryati supports four village statuses:
+
+| Status | Meaning |
+|---|---|
+| DRAFT | New village awaiting publication |
+| PUBLISHED | Publicly accessible village |
+| VERIFIED | Verified and publicly accessible village |
+| ARCHIVED | Retained but protected from ordinary modifications |
+
+### Publish Village
+
+`PATCH /api/v1/villages/{id}/publish`
+
+Allowed roles: ADMIN, EDITOR.
+
+- DRAFT becomes PUBLISHED.
+- PUBLISHED remains PUBLISHED.
+- VERIFIED returns HTTP 409.
+- ARCHIVED returns HTTP 409.
+
+Publishing an already published village is idempotent.
+
+### Verify Village
+
+`PATCH /api/v1/villages/{id}/verify`
+
+Allowed roles: ADMIN, VERIFIER.
+
+- A village can become VERIFIED.
+- An already VERIFIED village remains unchanged.
+- ARCHIVED villages cannot be verified.
+
+### Archive Village
+
+`PATCH /api/v1/villages/{id}/archive`
+
+Allowed roles: ADMIN, EDITOR.
+
+- Changes a village status to ARCHIVED.
+- Repeated archive requests are idempotent.
+- Archived villages are protected against ordinary updates.
+
+These operations support controlled village lifecycle management and data integrity.
 
 ## Authentication (JWT)
 
-1. **Register** `POST /api/v1/auth/register` → user with role `VIEWER`.
-2. **Login** `POST /api/v1/auth/login` → 
-   ```json
-   { "success": true, "message": "Login successful",
-     "data": { "token": "<JWT>", "user": { "id": "...", "name": "...", "email": "...", "role": "EDITOR" } } }
-   ```
-3. **Call protected endpoints** with the header `Authorization: Bearer <JWT>`.
+### 1. Registration
 
-| Property | Value |
+Endpoint:
+
+`POST /api/v1/auth/register`
+
+A newly registered user automatically receives the VIEWER role.
+
+A client cannot assign an elevated role during registration.
+
+### 2. Login
+
+Endpoint:
+
+`POST /api/v1/auth/login`
+
+Example successful response:
+
+```json
+{
+  "success": true,
+  "message": "Login successful",
+  "data": {
+    "token": "<JWT>",
+    "user": {
+      "id": "...",
+      "name": "...",
+      "email": "...",
+      "role": "EDITOR"
+    }
+  }
+}
+```
+
+### 3. Protected Requests
+
+Send the following HTTP header:
+
+`Authorization: Bearer <JWT>`
+
+### JWT Configuration
+
+| Property | Implementation |
 |---|---|
-| Algorithm | HS256 only (other algorithms are rejected) |
-| Secret | `JWT_SECRET` env var (server fails with 500 if missing) |
-| Payload | `{ userId, role, iat, exp }` |
-| Lifetime | 1 hour, no refresh endpoint (log in again) |
-| Passwords | bcrypt (cost 12), 8–72 chars |
-| Role checks | The user and **role are re-read from the database on every request**; the `role` inside the token is not trusted, so role changes apply immediately |
+| Algorithm | HS256 |
+| Secret | JWT_SECRET environment variable |
+| Token lifetime | 1 hour |
+| Refresh tokens | Not implemented |
+| Password hashing | bcrypt, cost factor 12 |
+| Password length | 8–72 characters |
+| Authorization | Role-based access control |
 
-Request pipeline for a protected route:
-`rate limit → authenticate (401) → authorize (403) → validate (400) → service (404 / 409) → 2xx`
+The server retrieves the current user's role from the database.
 
-Roles: `ADMIN` (everything), `EDITOR` (create/update/archive/geocoding), `VERIFIER` (verify), `VIEWER` (read-only; all reads are public anyway).
+Therefore, the authorization decision does not rely solely on the role stored inside the JWT.
 
-## Response format
+### Roles and Permissions
 
-Success:
+| Role | Permissions |
+|---|---|
+| ADMIN | Full administrative capabilities |
+| EDITOR | Create, update, publish, archive, and geocoding |
+| VERIFIER | Verify villages and access authorized private records |
+| VIEWER | Read publicly available information |
+
+Protected request processing generally follows:
+
+`Rate limiting → Authentication → Authorization → Validation → Service → Response`
+
+## Response Format
+
+The API uses structured JSON responses.
+
+### Successful Response
+
 ```json
-{ "success": true, "message": "Landmark created successfully", "data": { } }
+{
+  "success": true,
+  "message": "Landmark created successfully",
+  "data": {}
+}
 ```
-`message` appears on most writes (not on village create/update, see the design review). The village list adds `pagination: { page, limit, total, totalPages }`.
 
-Error:
+The message field is present in many write responses, but not all.
+
+Village creation and general village updates return the created or updated data without a success message.
+
+### Error Response
+
 ```json
-{ "success": false, "message": "Village not found" }
+{
+  "success": false,
+  "message": "Village not found"
+}
 ```
-5xx errors always return the generic `"Internal Server Error"`. Every response carries an `X-Request-ID` header; quote it when reporting a problem.
 
-## HTTP status codes
+### Paginated Response
 
-| Code | Meaning in Qaryati | Typical message |
-|---|---|---|
-| 200 | Read or update succeeded | |
-| 201 | Resource created | |
-| 400 | Zod validation failed, malformed JSON, or invalid village name for geocoding | `Validation failed` |
-| 401 | No/malformed `Authorization`, invalid/expired token, user no longer exists, wrong login | `Authentication required`, `Invalid or expired token`, `User not found`, `Invalid email or password` |
-| 403 | Role not allowed, or CORS origin not allowed | `Access denied`, `Origin not allowed by CORS` |
-| 404 | Village or child record not found, or unknown route | `Village not found`, `Village or landmark not found`, `Route not found` |
-| 409 | Email taken; duplicate population `(year, source)`; geography already exists; **write to an archived village**; verifying an archived village | `Cannot modify an archived village` |
-| 429 | Rate limit exceeded (API, login, or internal geocoding limiter) | `Too many requests. Please try again later.` |
-| 500 | Unexpected error | `Internal Server Error` |
-| 502 | Geocoding provider returned invalid data | `Invalid geocoding response` |
-| 503 | Geocoding provider down or not configured | `External geocoding provider unavailable` |
-| 504 | Geocoding provider timeout (4 s) | `Geocoding request timed out` |
+```json
+{
+  "success": true,
+  "data": [],
+  "pagination": {
+    "page": 1,
+    "limit": 10,
+    "total": 0,
+    "totalPages": 0
+  }
+}
+```
 
-## Validation errors
+Every HTTP response includes an `X-Request-ID` header for request tracing.
 
-Request bodies are validated with Zod before reaching the business logic. A failure returns **400** with one entry per problem; `field` is `body.<name>`, `query.<name>` or `params.<name>`:
+Unexpected server errors use a generic message to avoid exposing internal information.
+
+## HTTP Status Codes
+
+| Status | Description |
+|---|---|
+| 200 | Request completed successfully |
+| 201 | Resource successfully created |
+| 400 | Invalid request or validation failure |
+| 401 | Missing or invalid authentication |
+| 403 | Insufficient role permissions |
+| 404 | Resource not found or not visible |
+| 409 | Conflict with existing data or village status |
+| 429 | Request rate limit exceeded |
+| 500 | Internal server error |
+| 502 | Invalid response from external geocoding provider |
+| 503 | External provider unavailable |
+| 504 | External provider timeout |
+
+Examples of conflicts include:
+
+- Duplicate user email.
+- Duplicate population record for a given year and source.
+- Attempting to create a second geography record for a village.
+- Updating an archived village.
+- Publishing a VERIFIED or ARCHIVED village.
+- Verifying an ARCHIVED village.
+
+## Request Validation
+
+Zod is used to validate incoming requests.
+
+Validation checks include:
+
+- Required fields.
+- Data types.
+- Valid governorate values.
+- Valid category and status values.
+- Geographic coordinate ranges.
+- Positive and nonnegative numeric values.
+- Valid population years.
+- Date formatting.
+- Update-body requirements.
+
+Example validation response:
 
 ```json
 {
   "success": false,
   "message": "Validation failed",
   "errors": [
-    { "field": "body.currentNameAr", "message": "Too small: expected string to have >=2 characters" },
-    { "field": "body.governorate",   "message": "Invalid option: expected one of \"JENIN\"|\"TUBAS\"|..." }
+    {
+      "field": "body.currentNameAr",
+      "message": "Too small: expected string to have >=2 characters"
+    }
   ]
 }
 ```
 
-Rules worth knowing:
+### Important Validation Rules
 
-- **Strict bodies:** unknown fields are rejected (400) on auth and all sub-resources. `POST /villages` is the exception: unknown fields are silently dropped. `PATCH /villages/{id}` is strict.
-- **Updates need data:** every PATCH body must contain at least one field (`At least one field is required`).
-- **Enums:** `governorate`, `status` filter, `sortBy`, `sortOrder`, `type` (landmark/facility/alt-name) must match the listed values exactly (upper-case).
-- **Ranges:** latitude −90..90, longitude −180..180, elevation (geography) −400..3000, `year` 1..current year, `population` ≥ 0, `landArea` > 0, `locationDescription*` ≥ 10 chars, dates are `YYYY-MM-DD`.
-- **Pagination query** (`page`, `limit`) is *not* rejected when invalid; it is coerced to defaults (page 1, limit 10, max 100).
-- Validation runs **before** the village lookup, so a bad body on an unknown village gives 400, not 404.
+- `POST /villages` strips unrecognized body fields.
+- `PATCH /villages/{id}` rejects unknown fields.
+- Sub-resource requests use strict validation.
+- Partial update bodies must include at least one supported field.
+- Latitude must be between -90 and 90.
+- Longitude must be between -180 and 180.
+- Population must be nonnegative.
+- The population year must not exceed the current year.
+- Geographic land area must be positive when supplied.
+- Invalid page or limit strings may be replaced by pagination defaults.
 
-## Business rules that surface as errors
+Village listing uses a default page of 1 and a default limit of 10, with a maximum limit of 100.
 
-| Rule | Result |
+## Database and Data Integrity
+
+Qaryati uses PostgreSQL as its relational database.
+
+Prisma ORM provides database access and schema modeling.
+
+Important relationships include:
+
+- Users and villages.
+- Villages and alternative names.
+- Villages and population records.
+- Villages and geography.
+- Villages and historical events.
+- Villages and landmarks.
+- Villages and agriculture.
+- Villages and culture.
+- Villages and public facilities.
+- Users and audit logs.
+
+### Consistency Rules
+
+| Rule | Behavior |
 |---|---|
-| Sub-resources of an `ARCHIVED` village are read-only | 409 on POST/PATCH |
-| One population record per `(village, year, source)` | 409 |
-| One geography record per village | 409 on second POST |
-| Archived villages can't be verified | 409 |
-| Village `slug` is generated, never client-supplied | n/a |
-| Every write is stored in `AuditLog` in the same DB transaction | n/a |
+| Village slug | Generated by server |
+| Population uniqueness | One record per village, year, and source |
+| Geography uniqueness | One geography record per village |
+| Archived village | Ordinary update operations rejected |
+| Important state changes | Audited |
+| Population statistics | Uses raw SQL aggregation |
 
-## Rate limits
+The AuditLog records important changes, including the actor, action, and relevant old/new data.
+
+Database transactions are used to maintain consistency for state-changing operations.
+
+Idempotent operations that do not change a record do not require a new audit entry.
+
+## Data Provenance and Auditability
+
+The platform supports source information for relevant historical and demographic records.
+
+This enables village information to be associated with its documented origin.
+
+Important modifications are captured through audit logging.
+
+The system separates public data access from privileged data management and verification.
+
+Conflicting population information can be retained as separate sourced records instead of silently replacing existing evidence.
+
+## External API Integration
+
+The platform integrates with OpenStreetMap Nominatim for geocoding suggestions.
+
+Endpoint:
+
+`GET /api/v1/villages/{villageId}/geocoding`
+
+Allowed roles: ADMIN, EDITOR.
+
+The provider returns suggested geographic coordinates based on village information.
+
+The response is a suggestion and should be verified before being treated as authoritative village geography.
+
+### Reliability Measures
+
+- External provider abstraction.
+- Timeout handling.
+- Provider failure handling.
+- Rate limiting.
+- In-memory caching.
+- No automatic retry for requests where retries could increase provider load.
+
+### Geocoding Configuration
+
+| Setting | Value |
+|---|---|
+| Provider | Nominatim |
+| Timeout | 4 seconds |
+| Cache duration | 24 hours |
+| External request interval | Approximately 1.1 seconds |
+| Retry behavior | No automatic retry |
+
+Provider failures are converted into controlled API errors rather than crashing the application.
+
+Map data attribution: © OpenStreetMap contributors.
+
+## API Rate Limiting
 
 | Scope | Limit |
 |---|---|
-| `/api/v1/*` | 100 requests / 15 min per client |
-| `POST /api/v1/auth/login` | 5 requests / 15 min (also counts toward the general limit) |
-| Geocoding upstream | 1 external call / ~1.1 s per server process, cached 24 h, 4 s timeout, no retry |
+| General `/api/v1/*` | 100 requests per 15 minutes per client |
+| Authentication login | 5 requests per 15 minutes |
+| Geocoding provider | Approximately one upstream request per 1.1 seconds per server process |
 
-`RateLimit` / `RateLimit-Policy` response headers (IETF draft-7) tell clients the remaining quota.
+Login requests also count toward the general API rate limit.
+
+The API returns HTTP 429 when the applicable limit is exceeded.
+
+Rate-limit response headers provide information about client quotas.
+
+## Security Considerations
+
+The system includes several security and reliability mechanisms:
+
+- JWT authentication.
+- Role-based authorization.
+- bcrypt password hashing.
+- Helmet security headers.
+- CORS origin restrictions.
+- Request rate limiting.
+- Input validation.
+- Structured HTTP error responses.
+- Request identifiers.
+- Audit logging.
+- Environment-based secret configuration.
+
+Secrets must not be committed to the Git repository.
+
+Environment-specific configuration is supplied through environment variables.
+
+## Testing
+
+The backend includes automated testing for core functionality.
+
+### Unit and API Tests
+
+Command:
+
+`npm test`
+
+Latest previously recorded result:
+
+- Passed: 73
+- Failed: 0
+
+### Integration Tests
+
+Command:
+
+`npm run test:integration`
+
+Latest verified result:
+
+- Total tests: 12
+- Passed: 12
+- Failed: 0
+- Skipped: 0
+
+Integration tests cover:
+
+- Health check.
+- Unknown-route error handling.
+- Registration validation.
+- Default VIEWER registration.
+- Duplicate registration handling.
+- Successful and unsuccessful login.
+- Anonymous village listings.
+- Invalid token handling.
+- Unauthorized village creation.
+- VIEWER role restrictions.
+- Missing village sub-resources.
+
+These results describe the recorded test runs, not a guarantee that every possible request has been tested.
+
+## Performance Testing
+
+k6 is used for load testing and performance analysis.
+
+The project includes read-heavy and write-oriented test scenarios.
+
+Measured metrics include:
+
+- Average response time.
+- p95 response latency.
+- Throughput.
+- Error rate.
+- Identified bottlenecks.
+
+The performance report documents the observed performance limitation, the selected optimization, and the measured before/after results.
+
+See:
+
+[`../PERFORMANCE_REPORT.md`](../PERFORMANCE_REPORT.md)
+
+## Deployment
+
+The application and PostgreSQL can be started with Docker Compose.
+
+Start services:
+
+`docker compose up -d`
+
+Check containers:
+
+`docker compose ps`
+
+Check application health:
+
+`http://localhost:8000/health`
+
+Expected health response:
+
+```json
+{
+  "status": "ok",
+  "version": "v1"
+}
+```
+
+Stop services:
+
+`docker compose down`
+
+The API runs on port 8000 by default.
+
+PostgreSQL is configured as a separate database service.
+
+## Additional Documentation
+
+- API specification: `docs/api/openapi.yaml`
+- API design review: `docs/api/design-review.md`
+- Architecture documentation: `docs/architecture/`
+- Database ERD: `docs/architecture/database-erd.md`
+- Deployment documentation: `docs/architecture/deployment.md`
+- External API documentation: `docs/architecture/external-api.md`
+- Performance report: `docs/PERFORMANCE_REPORT.md`
+- Architecture Decision Records: `docs/adr/`
+
+## Conclusion
+
+Qaryati provides a versioned, resource-oriented backend API for structured Palestinian village information.
+
+Its implementation emphasizes modularity, database consistency, access control, information provenance, external integration reliability, and software engineering quality.
+
+The API documentation reflects the current village lifecycle, role-based visibility rules, and documented REST operations.
+
+Potential enhancements include greater validation consistency, additional pagination support, and improved response uniformity.
