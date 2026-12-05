@@ -174,9 +174,12 @@ paths:
       tags:
       - Villages
       summary: List villages
-      description: 'Public. Paginated, filterable list. Invalid `page`/`limit` values are coerced to defaults (page=1,
-        limit=10, max 100). Note: all statuses are returned unless `status` is given; `ARCHIVED` cannot be requested
-        via the filter.'
+      description: >-
+        Paginated, searchable village list. Anonymous users and VIEWER
+        accounts see only PUBLISHED and VERIFIED villages. ADMIN, EDITOR
+        and VERIFIER can also access DRAFT and ARCHIVED villages.
+        Invalid page/limit values use defaults (page=1, limit=10,
+        maximum limit=100).
       operationId: listVillages
       security: []
       parameters:
@@ -233,6 +236,7 @@ paths:
           - DRAFT
           - PUBLISHED
           - VERIFIED
+          - ARCHIVED
       - name: search
         in: query
         required: false
@@ -313,7 +317,7 @@ paths:
       tags:
       - Villages
       summary: Get a village by id or slug
-      description: Public. Includes alternative names and the number of population records.
+      description: Public users see only PUBLISHED and VERIFIED villages. Authorized users can also view private villages. Includes alternative names and population record count.
       operationId: getVillage
       security: []
       parameters:
@@ -350,11 +354,9 @@ paths:
       tags:
       - Villages
       summary: Update a village
-      description: 'Partial update. Writes an audit-log entry with old and new data. Unlike sub-resources, this
-        does **not** block updates on `ARCHIVED` villages.
-
-
-        **Required role:** ADMIN or EDITOR.'
+      description: >-
+        Partial update for ADMIN or EDITOR. Records changes in the
+        audit log. Updating an ARCHIVED village returns HTTP 409.
       operationId: updateVillage
       security:
       - bearerAuth: []
@@ -519,20 +521,30 @@ paths:
               example:
                 success: false
                 message: Archived village cannot be verified
-        /api/v1/villages/{id}/publish:
+  /api/v1/villages/{id}/publish:
     patch:
-      summary: Publish a village
-      operationId: publishVillage
-      description: Requires ADMIN or EDITOR. Sets the status PUBLISHED on a DRAFT village. An already published village is returned unchanged. A VERIFIED or ARCHIVED village returns 409.
       tags:
         - Villages
+      summary: Publish a village
+      operationId: publishVillage
+      description: >-
+        ADMIN or EDITOR only. Publishes a DRAFT village.
+        PUBLISHED is idempotent. VERIFIED or ARCHIVED returns 409.
       security:
         - bearerAuth: []
+      x-roles:
+        - ADMIN
+        - EDITOR
       parameters:
-        - $ref: '#/components/parameters/VillageIdOrSlug'
+        - name: id
+          in: path
+          required: true
+          description: Village ID or slug.
+          schema:
+            type: string
       responses:
         '200':
-          description: The published village.
+          description: Village published successfully.
           content:
             application/json:
               schema:
@@ -540,7 +552,6 @@ paths:
                 properties:
                   success:
                     type: boolean
-                    example: true
                   message:
                     type: string
                   data:
@@ -555,6 +566,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/v1/villages/{villageId}/population:
     get:
       tags:

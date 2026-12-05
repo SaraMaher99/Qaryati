@@ -1,45 +1,174 @@
+
 # REST API Design Review
 
-Scope: all routes under `/api/v1` as of branch `docs/api-documentation` (reviewed from the source, not from a running server).
+Project: Qaryati – Palestinian Villages Knowledge Platform
 
-## What is consistent and good
+Scope: REST API endpoints under `/api/v1`, reviewed against the current implementation on the main branch (including Pull Request #16).
 
-- **Resource hierarchy:** child collections hang off `/villages/{villageId}/…` with plural nouns; the same GET/POST/PATCH shape is used by six sub-resources.
-- **Uniform envelope:** `{ success, message?, data }` / `{ success:false, message, errors? }` everywhere, including 404, 429 and unknown routes.
-- **Correct verbs and codes:** 201 on create, 200 on update, 401 vs 403 separated, 409 for state conflicts, 429 for throttling, 502/503/504 for the upstream geocoder.
-- **Flexible identifiers:** `id` or `slug` accepted everywhere.
-- **Safe errors:** 5xx never leaks internals; validation errors are field-level.
-- **Versioned prefix, audit trail, idempotent archive/verify, strict PATCH bodies.**
+## 1. Overview
 
-## Findings
+Qaryati follows a resource-oriented REST API design using Express.js, PostgreSQL, and Prisma ORM.
 
-Severity: **High** = can expose data or break clients, **Medium** = inconsistency a client will trip on, **Low** = polish.
+The API provides village identity, geography, population history, historical events, landmarks, culture, agriculture, public facilities, authentication, and geocoding functionality.
 
-| # | Sev. | Finding | Where | Suggested fix |
-|---|---|---|---|---|
-| 1 | High | `GET /villages` and `GET /villages/{id}` are public and return **all statuses**, including `DRAFT` and `ARCHIVED`. The `status` filter can't even select `ARCHIVED`. Unreviewed data is visible to anonymous users. | `village.service.js`, `village.validation.js` | Default public listing to `PUBLISHED`/`VERIFIED`; show DRAFT/ARCHIVED only to authenticated EDITOR/ADMIN; 404 for hidden ones on `GET /{id}`. |
-| 2 | Medium | `PATCH /villages/{id}` is **allowed on ARCHIVED villages**, while every sub-resource write returns 409 for archived villages. | `village.service.js#updateVillage` | Return 409 `Cannot modify an archived village`. |
-| 3 | Medium | `message` is missing on village create/update (present on every sub-resource write, archive and verify). | `village.controller.js` | Add `message` or drop it everywhere. |
-| 4 | Medium | Only `/villages` is paginated. The six sub-resource lists and population statistics return unbounded arrays, with a different shape from the paginated list (`data` array + `pagination`). | all `get*` services | Reuse `getPagination`/`paginatedResponse` for sub-resource lists. |
-| 5 | Medium | **Validation strictness differs:** `POST /villages` strips unknown fields silently, all others return 400. Village `latitude`, `longitude`, `elevation`, `landArea` have no range checks, while Geography/Landmark do. `currentNameEn`, `meaningOrigin`, etc. accept empty strings. | `village.validation.js` | Add `.strict()` and the same range rules; share a coordinates schema. |
-| 6 | Medium | **Coordinates exist twice:** `Village.latitude/longitude/elevation/landArea` and `VillageGeography`. Clients can't know which is authoritative; the two can diverge. | `schema.prisma` | Pick one source of truth, or document that Village holds the headline value. |
-| 7 | Medium | Query params `page`/`limit` are `z.string()` and silently coerced; `page=abc` returns page 1 with 200. | `village.validation.js`, `pagination.js` | Use `z.coerce.number().int().min(1)` and return 400 for invalid values. |
-| 8 | Low | Path parameter names differ (`:id` for villages, `:villageId` for children). No validation of id format, so junk ids reach the DB (still correctly 404). | routes | Use `{villageId}` everywhere; optionally validate cuid/slug. |
-| 9 | Low | Empty-state handling differs: lists return `[]`, but `GET …/geography` returns **200 with `data: null`**; `GET …/geocoding` returns 200 with `location: null`. | geography/geocoding | Acceptable, but document it (done in the spec) or use 404 for a missing singleton. |
-| 10 | Low | 404 messages vary (`Village not found`, `Village or landmark not found`, `Village or geography record not found`) and don't say *which* is missing. | controllers | Distinguish `Village not found` from `Landmark not found`. |
-| 11 | Low | Malformed JSON in the request body returns 400 with the raw parser message (e.g. `Unexpected token } in JSON …`). | `index.js` error handler | Map body-parser errors to `Invalid JSON body`. |
-| 12 | Low | `archive` / `verify` are verbs in the URL. Reasonable as state-transition actions, but a different style from the rest. | village routes | Keep, but document; or `PATCH /villages/{id}` with `{status}` and role rules. |
-| 13 | Low | No `DELETE` endpoints, and no endpoint to read the audit log or promote a user's role. `AuditLog.action` comment mentions `DELETE`. | n/a | Intentional? State it; add an admin user-role endpoint, otherwise roles can only change by DB edit. |
-| 14 | Low | `CulturalCharacteristic.category` and `AgriculturalProduct.category` are free text (comments in the schema suggest fixed sets); landmark/facility types are enums. | validation | Use enums or document the expected values. |
-| 15 | Low | `geography.schema.ts` is a leftover TypeScript file, unused and out of date (missing `locationDescriptionEn`). | `src/modules/geography/` | Delete it. |
-| 16 | Low | Population `year` upper bound is computed once at **process start** (`new Date().getFullYear()` at module load), so a long-running server keeps the old year after New Year. Same in history `eventYear`. | validation files | Compute inside a `refine`. |
-| 17 | Low | Login is limited to 5/15 min per client, but the limiter also counts successful logins and shared IPs (e.g. a university network) share one bucket. | `rateLimit.js` | Consider `skipSuccessfulRequests: true`. |
+All application resources are exposed through versioned `/api/v1` endpoints.
 
-## Suggested order of fixes
+## 2. Strengths
 
-1. #1 (data visibility) and #2 (archived consistency).
-2. #5 and #7 (validation consistency; small, test-friendly).
-3. #3, #4, #10 (response consistency).
-4. The rest as polish before the final submission.
+- Clear resource hierarchy using `/villages/{villageId}/...`.
+- Consistent HTTP methods and status codes.
+- Structured JSON success and error responses.
+- Request validation using Zod.
+- Authentication with JWT and role-based authorization.
+- Audit logging for important write operations.
+- Public village visibility restrictions.
+- Protection against modifying archived villages.
+- Pagination, filtering, sorting, and searching for village listings.
+- External geocoding integration with caching, rate limiting, and timeout handling.
+- Request tracing using `X-Request-ID`.
+- Database transactions for important operations.
+- Docker-based application deployment.
 
-The OpenAPI spec documents the **current** behaviour (including the issues above, marked in the descriptions), so it will need small edits once any of these are fixed.
+## 3. Resolved Design Findings
+
+### Finding 1: Public Visibility of Private Villages
+
+Severity: High
+
+Status: RESOLVED
+
+Previously, public endpoints could expose villages in DRAFT or ARCHIVED status.
+
+The current implementation restricts anonymous users and VIEWER accounts to villages with PUBLISHED or VERIFIED status.
+
+ADMIN, EDITOR, and VERIFIER users can access private village records.
+
+The list endpoint applies role-aware status filtering, and the village-details endpoint returns 404 for villages that the requester is not authorized to view.
+
+This improves data quality and prevents unreviewed information from being exposed publicly.
+
+### Finding 2: Modification of Archived Villages
+
+Severity: Medium
+
+Status: RESOLVED
+
+Previously, the main village update endpoint allowed modification of archived villages.
+
+The current implementation rejects updates to archived villages with HTTP 409 Conflict.
+
+Archived villages are therefore protected against ordinary write operations.
+
+### Finding 3: Unused Geography TypeScript File
+
+Severity: Low
+
+Status: RESOLVED
+
+The previously identified unused `geography.schema.ts` file is no longer present in the current project structure.
+
+## 4. Remaining Design Considerations
+
+The following items are documented engineering limitations or possible future improvements. They do not prevent the core API from operating.
+
+| ID | Severity | Finding | Recommendation |
+|---|---|---|---|
+| 3 | Medium | Village create/update responses omit `message`, unlike most other write endpoints. | Standardize success response messages. |
+| 4 | Medium | Sub-resource collection GET endpoints return arrays without pagination. | Consider pagination for large datasets. |
+| 5 | Medium | Validation strictness differs between village creation and other operations. | Standardize strict validation and field constraints. |
+| 6 | Medium | Some coordinates and geographic attributes exist in both Village and VillageGeography. | Document the authoritative source and synchronization rules. |
+| 7 | Medium | Invalid page/limit strings may fall back to default pagination values. | Return explicit validation errors for invalid pagination input. |
+| 8 | Low | Village routes use `id`, while sub-resource routes use `villageId`. | Consider consistent parameter naming. |
+| 9 | Low | Missing geography information returns `data: null`, while collection endpoints return empty arrays. | Keep this behavior documented. |
+| 10 | Low | Some 404 messages do not distinguish a missing village from a missing child resource. | Improve error-message specificity. |
+| 11 | Low | Malformed JSON may expose parser-generated error messages. | Return a standardized `Invalid JSON body` message. |
+| 12 | Low | Archive, verify, and publish are action-oriented paths. | Retain them as documented state transitions. |
+| 13 | Low | There are no DELETE endpoints or public audit-log/role-management endpoints. | Document these as scope and authorization decisions. |
+| 14 | Low | Some category fields accept free text rather than predefined enums. | Consider controlled values for improved consistency. |
+| 16 | Low | Population and history year limits are calculated when their validation modules load. | Evaluate the current year dynamically for long-running deployments. |
+| 17 | Low | Successful logins also count toward the login rate limit. | Consider excluding successful logins where appropriate. |
+
+## 5. Village Lifecycle
+
+Villages use the following statuses:
+
+- DRAFT: Newly created village awaiting publication.
+- PUBLISHED: Village available through public read endpoints.
+- VERIFIED: Village with verified information, publicly accessible.
+- ARCHIVED: Village preserved for historical records and protected from ordinary updates.
+
+The API supports dedicated state-transition endpoints:
+
+- PATCH `/villages/{id}/publish`
+- PATCH `/villages/{id}/verify`
+- PATCH `/villages/{id}/archive`
+
+Publishing requires ADMIN or EDITOR.
+
+Verification requires ADMIN or VERIFIER.
+
+Archiving requires ADMIN or EDITOR.
+
+Publishing an already published village is idempotent.
+
+Conflicting status transitions return HTTP 409.
+
+## 6. API Documentation Consistency
+
+The primary API specification is maintained in:
+
+`docs/api/openapi.yaml`
+
+The specification should accurately describe:
+
+- Authentication and authorization requirements.
+- Endpoint paths and HTTP methods.
+- Request and response schemas.
+- Village visibility rules.
+- Village lifecycle transitions.
+- Validation and error responses.
+
+The Publish endpoint must be represented as an independent API path in the OpenAPI `paths` section.
+
+Any additional OpenAPI copies and endpoint-summary documents should be synchronized with the current implementation.
+
+## 7. Security and Reliability
+
+The implementation includes:
+
+- JWT authentication.
+- Role-based access control.
+- Password hashing.
+- API and login rate limiting.
+- CORS configuration.
+- HTTP security headers.
+- Structured request logging.
+- Request identifiers for tracing.
+- Controlled error responses.
+- Database transactions and audit records.
+
+External geocoding requests are handled through a separate integration module.
+
+The integration includes timeout handling, caching, provider-error handling, and rate limiting.
+
+## 8. Engineering Trade-offs
+
+The API prioritizes maintainability, security, modularity, and data integrity.
+
+State-transition endpoints were selected to make important village lifecycle operations explicit.
+
+Archived records are retained instead of permanently deleted, preserving historical information and supporting accountability.
+
+Some list endpoints remain unpaginated because they represent village-specific supporting data rather than the primary searchable village collection.
+
+Further improvements may include standardized pagination, stricter validation, and more consistent response messages.
+
+## 9. Conclusion
+
+The current Qaryati REST API demonstrates a structured, modular, and secure backend implementation.
+
+The two most significant findings from the initial review—public exposure of private village records and modification of archived villages—have been addressed.
+
+Remaining findings are documented for future improvement.
+
+The review demonstrates an iterative software engineering process in which design weaknesses are identified, prioritized, corrected, and documented.
